@@ -506,6 +506,9 @@
 		<Row Tag="LOC_BGD_CHAT_CONFIG_DIFFERENTE" Language="es_ES">
 			<Text>La configuración de partida de {1} es distinta de la del anfitrión. {1}, sal de la sala y vuelve a unirte antes de que empiece la partida.</Text>
 		</Row>
+		<Row Tag="LOC_BGD_CHAT_REGLAGES_ATTENTE" Language="es_ES">
+			<Text>Inicio en espera: {1} todavía no tiene la configuración del anfitrión de maravillas naturales y ciudades-estado.</Text>
+		</Row>
 		<Row Tag="LOC_BGD_CHAT_CHECK_OK" Language="es_ES">
 			<Text>BGE Check: todos los jugadores tienen BetterGameExperience {1} activado ({2}).</Text>
 		</Row>

@@ -506,6 +506,9 @@
 		<Row Tag="LOC_BGD_CHAT_CONFIG_DIFFERENTE" Language="it_IT">
 			<Text>Le impostazioni di partita di {1} sono diverse da quelle dell'host. {1}, esci dalla lobby e rientra prima dell'inizio della partita.</Text>
 		</Row>
+		<Row Tag="LOC_BGD_CHAT_REGLAGES_ATTENTE" Language="it_IT">
+			<Text>Avvio in attesa: {1} non ha ancora le impostazioni dell'host per meraviglie naturali e città-stato.</Text>
+		</Row>
 		<Row Tag="LOC_BGD_CHAT_CHECK_OK" Language="it_IT">
 			<Text>BGE Check: tutti i giocatori hanno BetterGameExperience {1} attivo ({2}).</Text>
 		</Row>

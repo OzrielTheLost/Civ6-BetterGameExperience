@@ -702,6 +702,9 @@ local function BGD_Tic()
 	if BGD.ConfigTic ~= nil then
 		BGD.ConfigTic();
 	end
+	if BGD.ReglagesTic ~= nil then
+		BGD.ReglagesTic();
+	end
 	if BGD.ReconstruireTic ~= nil then
 		BGD.ReconstruireTic();
 	end
@@ -754,6 +757,8 @@ local function BGD_Ouverture(migration)
 	BGD.instantane = {};
 	BGD.check = nil;
 	BGD.avis = nil;
+	BGD.retenu = nil;
+	BGD.reglagesDit = nil;
 	BGD.optionsPol, BGD.optionsPings = nil, nil;
 	BGD.annonce = (migration ~= true);
 	if BGD_Concerne() then
@@ -1152,6 +1157,228 @@ do
 	end
 end
 
+-- ===========================================================================
+-- Natural wonders and city-states: the host's values on every machine before the launch.
+-- MPH applies its preset on each machine the first time that machine sees it (CheckPreset,
+-- hostgame.lua, analyses/lobby L2): on a client that joins, it replaces EXCLUDE_NATURAL_WONDERS,
+-- EXCLUDE_CITY_STATES and CITY_STATE_COUNT with the preset's values, after the host's configuration
+-- arrived. The host's own choices are lost on that machine only (BroadcastGameConfig does nothing on
+-- a client), and each machine generates the map from its own configuration: the maps differ.
+-- - The host writes its three values in its player configuration, BGD_REGLAGES_HOTE =
+--   "<its token>|<wonders>|<city-states>|<count>" (lists joined by ",", "~" when absent), and
+--   broadcasts it when it changes.
+-- - A client that reads an offer of this lobby writes on its own machine each value that differs
+--   (GameConfiguration.SetValue, which stays local), at each timer tick. MPH applies a preset only
+--   once per machine, so the host's values stay. The client answers in its player configuration,
+--   BGD_REGLAGES = "<host token>#<its personal token>:<fingerprint of its three values>". The order
+--   of a list does not count, and an absent list is an empty one.
+-- - Host, at Network.LaunchGame: a client whose answer has this lobby's tokens but another
+--   fingerprint holds the launch, said once in the chat (LOC_BGD_CHAT_REGLAGES_ATTENTE). The host
+--   launches at the first tick where every such client has its fingerprint. After
+--   BGD.REGLAGES_TICS ticks, the launch is stopped and the chat names who still differs, with the
+--   message of the settings fingerprint (above). A player who leaves or joins, or turns not ready,
+--   also stops it. A client without this version of BetterGameExperience gives no answer and is not
+--   waited for; the settings fingerprint still compares its game settings.
+-- ===========================================================================
+BGD.REGLAGES_CLES = { "EXCLUDE_NATURAL_WONDERS", "EXCLUDE_CITY_STATES", "CITY_STATE_COUNT" };
+BGD.REGLAGES_TICS = 20;  -- about 10 s
+BGD.CLE_REGLAGES_HOTE = "BGD_REGLAGES_HOTE";
+BGD.CLE_REGLAGES = "BGD_REGLAGES";
+
+-- A value as text: a list joined by ",", a number, or "~" when absent.
+function BGD.ReglageTexte(v)
+	if v == nil then return "~"; end
+	if type(v) == "table" then
+		local t = {};
+		for _, x in ipairs(v) do table.insert(t, tostring(x)); end
+		return table.concat(t, ",");
+	end
+	return tostring(v);
+end
+
+-- The text compared: list elements sorted, an absent list empty. `i`: index in REGLAGES_CLES.
+function BGD.ReglageCanon(i, texte)
+	if i == 3 then return texte; end
+	local t = {};
+	if texte ~= "~" then
+		for x in string.gmatch(texte, "[^,]+") do table.insert(t, x); end
+	end
+	table.sort(t);
+	return table.concat(t, ",");
+end
+
+-- The value to write for a text; nil for an absent count (left as it is).
+function BGD.ReglageValeur(i, texte)
+	if i == 3 then return tonumber(texte); end
+	local t = {};
+	if texte ~= "~" then
+		for x in string.gmatch(texte, "[^,]+") do table.insert(t, x); end
+	end
+	return t;
+end
+
+-- This machine's three values, as texts.
+function BGD.ReglagesLocaux()
+	local r = {};
+	for i, cle in ipairs(BGD.REGLAGES_CLES) do
+		r[i] = BGD.ReglageTexte(GameConfiguration.GetValue(cle));
+	end
+	return r;
+end
+
+function BGD.ReglagesEmpreinte(r)
+	local parties = {};
+	for i, texte in ipairs(r) do
+		parties[i] = BGD.ReglageCanon(i, texte);
+	end
+	return BGD.Hacher(table.concat(parties, "|"));
+end
+
+-- Host's offer -> its token and the three texts; nil if missing or not of this form.
+function BGD.LireOffre(valeur)
+	if type(valeur) ~= "string" then return nil; end
+	local jeton, w, c, n = string.match(valeur, "^([^|]*)|([^|]*)|([^|]*)|([^|]*)$");
+	if jeton == nil then return nil; end
+	return jeton, { w, c, n };
+end
+
+-- Client's answer -> host token, personal token, fingerprint; nil if missing or not of this form.
+function BGD.LireReponse(valeur)
+	if type(valeur) ~= "string" then return nil; end
+	return string.match(valeur, "^([^#:]*)#([^#:]*):(.+)$");
+end
+
+-- Client: writes here the host's values that differ; returns the fingerprint of this machine's
+-- values afterwards, nil without an offer of this lobby.
+function BGD.ReglagesClient(jetonHote)
+	local jeton, offre = BGD.LireOffre(BGD_Valeur(Network.GetGameHostPlayerID(), BGD.CLE_REGLAGES_HOTE));
+	if jeton == nil or jeton ~= jetonHote then return nil; end
+	local locaux = BGD.ReglagesLocaux();
+	local ecrits = {};
+	for i, cle in ipairs(BGD.REGLAGES_CLES) do
+		local valeur = BGD.ReglageValeur(i, offre[i]);
+		if BGD.ReglageCanon(i, locaux[i]) ~= BGD.ReglageCanon(i, offre[i]) and valeur ~= nil then
+			GameConfiguration.SetValue(cle, valeur);
+			table.insert(ecrits, cle .. " = " .. offre[i] .. " (was " .. locaux[i] .. ")");
+		end
+	end
+	local dit = table.concat(ecrits, "; ");
+	if #ecrits > 0 and dit ~= BGD.reglagesDit then
+		BGD.reglagesDit = dit;
+		BGD_Journal("settings: the host's values written here: " .. dit);
+	end
+	-- A count the host does not have is left as it is here, and not compared.
+	local apres = BGD.ReglagesLocaux();
+	if offre[3] == "~" then apres[3] = "~"; end
+	return BGD.ReglagesEmpreinte(apres);
+end
+
+-- Host: its offer; client: its answer. Written and broadcast when it changes.
+function BGD.ReglagesPublier()
+	local cfg = PlayerConfigurations[Network.GetLocalPlayerID()];
+	if cfg == nil then return; end
+	local jetonHote = BGD_JetonDeLHote();
+	local cle, valeur;
+	if Network.IsGameHost() then
+		cle, valeur = BGD.CLE_REGLAGES_HOTE, jetonHote .. "|" .. table.concat(BGD.ReglagesLocaux(), "|");
+	else
+		if BGD.perso == nil or jetonHote == "" then return; end
+		local empreinte = BGD.ReglagesClient(jetonHote);
+		if empreinte == nil then return; end
+		cle, valeur = BGD.CLE_REGLAGES, jetonHote .. "#" .. BGD.perso .. ":" .. empreinte;
+	end
+	if cfg:GetValue(cle) ~= valeur then
+		cfg:SetValue(cle, valeur);
+		Network.BroadcastPlayerInfo();
+		BGD_Journal("settings: " .. cle .. " = " .. valeur);
+	end
+end
+
+-- Host: names of the clients that answer for this lobby with another fingerprint than its own.
+function BGD.ReglagesEnAttente()
+	local jetonHote = BGD_JetonDeLHote();
+	local mienne = BGD.ReglagesEmpreinte(BGD.ReglagesLocaux());
+	local occurrences = BGD_Occurrences();
+	local noms = {};
+	for _, id in ipairs(BGD_AutresHumains()) do
+		local _, _, perso = BGD_AnnonceDe(id, occurrences);
+		local jeton, p, empreinte = BGD.LireReponse(BGD_Valeur(id, BGD.CLE_REGLAGES));
+		if perso ~= nil and jeton == jetonHote and p == perso and empreinte ~= mienne then
+			table.insert(noms, BGD_Nom(id));
+		end
+	end
+	return noms;
+end
+
+-- Who can stop a held launch: the other humans, and those of them who were ready.
+function BGD.ReglagesPresence()
+	local ids, prets = {}, {};
+	for _, id in ipairs(BGD_AutresHumains()) do
+		table.insert(ids, tostring(id));
+		local cfg = PlayerConfigurations[id];
+		if cfg ~= nil and cfg:GetReady() == true then table.insert(prets, tostring(id)); end
+	end
+	return table.concat(ids, ","), prets;
+end
+
+-- Host, at Network.LaunchGame: true if the launch waits for a client's settings.
+function BGD.ReglagesRetenir()
+	if not Network.IsGameHost() or not BGD_Concerne() or Controls == nil or Controls.BGD_SalonMinuteur == nil then
+		return false;
+	end
+	local noms = BGD.ReglagesEnAttente();
+	if #noms == 0 then
+		BGD.retenu = nil;
+		return false;
+	end
+	if BGD.retenu == nil then
+		local ids, prets = BGD.ReglagesPresence();
+		BGD.retenu = { tics = 0, ids = ids, prets = prets };
+		BGD_Envoyer("[COLOR_RED]BGE - " .. BGD_TxtAnglais("LOC_BGD_CHAT_REGLAGES_ATTENTE", table.concat(noms, ", ")) .. "[ENDCOLOR]");
+	end
+	BGD_Journal("settings: launch held, waiting for " .. table.concat(noms, ", "));
+	return true;
+end
+
+function BGD.ReglagesTic()
+	if not BGD_Concerne() then
+		BGD.retenu = nil;
+		return;
+	end
+	BGD.ReglagesPublier();
+	local r = BGD.retenu;
+	if r == nil then return; end
+	if not Network.IsGameHost() then
+		BGD.retenu = nil;
+		return;
+	end
+	r.tics = r.tics + 1;
+	local ids = BGD.ReglagesPresence();
+	local partis = ids ~= r.ids;
+	for _, id in ipairs(r.prets) do
+		local cfg = PlayerConfigurations[tonumber(id)];
+		if cfg == nil or cfg:GetReady() ~= true then partis = true; end
+	end
+	if partis then
+		BGD.retenu = nil;
+		BGD_Journal("settings: held launch dropped, a player left, joined or is no longer ready");
+		return;
+	end
+	local noms = BGD.ReglagesEnAttente();
+	if #noms == 0 then
+		BGD.retenu = nil;
+		BGD_Journal("settings: every player has the host's values, launch");
+		if type(StopCountdown) == "function" then StopCountdown(); end
+		Network.LaunchGame();
+		return;
+	end
+	if r.tics >= BGD.REGLAGES_TICS then
+		BGD.retenu = nil;
+		BGD_Journal("settings: launch stopped, still different at " .. table.concat(noms, ", "));
+		BGD_Envoyer("[COLOR_RED]BGE - " .. BGD_TxtAnglais("LOC_BGD_CHAT_CONFIG_DIFFERENTE", table.concat(noms, ", ")) .. "[ENDCOLOR]");
+	end
+end
+
 if Civ6Proxy_FixerPol == nil or Civ6Proxy_Version == nil then
 	BGD_Journal("fonctions natives absentes : pas d'annonce");
 else
@@ -1364,6 +1591,10 @@ do
 			Network = setmetatable({
 				BGD_Vrai = vrai,
 				LaunchGame = function(...)
+					-- Natural wonders and city-states not yet the host's at a client (see above).
+					local ok, retenir = pcall(function() return BGD.ReglagesRetenir ~= nil and BGD.ReglagesRetenir(); end);
+					if not ok then BGD_Journal("erreur : " .. tostring(retenir)); end
+					if ok and retenir then return; end
 					avant();
 					return vrai.LaunchGame(...);
 				end,

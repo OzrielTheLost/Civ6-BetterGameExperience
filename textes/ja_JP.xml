@@ -506,6 +506,9 @@
 		<Row Tag="LOC_BGD_CHAT_CONFIG_DIFFERENTE" Language="ja_JP">
 			<Text>{1} のゲーム設定がホストと異なります。{1} はゲーム開始前にロビーを退出して再参加してください。</Text>
 		</Row>
+		<Row Tag="LOC_BGD_CHAT_REGLAGES_ATTENTE" Language="ja_JP">
+			<Text>開始を保留中：{1} にまだホストの自然遺産と都市国家の設定が反映されていません。</Text>
+		</Row>
 		<Row Tag="LOC_BGD_CHAT_CHECK_OK" Language="ja_JP">
 			<Text>BGE Check: 全プレイヤーが BetterGameExperience {1} を有効にしています ({2})。</Text>
 		</Row>

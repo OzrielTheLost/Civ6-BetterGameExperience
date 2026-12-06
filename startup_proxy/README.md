@@ -442,6 +442,30 @@ ne s'activent que si tous les humains ont BetterGameExperience à la même versi
   civilisation majeure (`salon : joueur N (pas une civilisation majeure) : dirigeant hors liste
   ignoré`). Un diagnostic note dans le journal chaque apparition et levée d'une erreur de
   paramètre (`salon : diag : …`, avec le joueur, son dirigeant, la liste et l'état de la partie).
+- **Correctif : merveilles naturelles et cités-États de l'hôte chez tous.** Le preset de MPH
+  s'applique sur chaque machine la première fois qu'elle le voit (`CheckPreset`,
+  [analyses/lobby](../analyses/lobby/README.md), L2) : chez un client qui rejoint, il remplace
+  `EXCLUDE_NATURAL_WONDERS`, `EXCLUDE_CITY_STATES` et `CITY_STATE_COUNT` par les valeurs du preset,
+  après la configuration de l'hôte. Ce que l'hôte avait choisi est perdu sur cette machine seule, et
+  chaque machine génère la carte depuis sa propre configuration : les cartes diffèrent.
+  - L'hôte écrit ses trois valeurs dans sa configuration de joueur (`BGD_REGLAGES_HOTE`, avec son
+    jeton du salon) et la diffuse quand elle change.
+  - Un client qui lit cette offre écrit chez lui, à chaque tic du minuteur, chaque valeur qui
+    diffère (`GameConfiguration.SetValue`, local). MPH n'applique un preset qu'une fois par machine :
+    les valeurs de l'hôte restent. Le client répond dans sa configuration de joueur
+    (`BGD_REGLAGES` : jeton de l'hôte, son jeton personnel, empreinte de ses trois valeurs). L'ordre
+    d'une liste ne compte pas, une liste absente est une liste vide.
+  - Au `Network.LaunchGame` de l'hôte (fin du compte à rebours, départ forcé, phases de MPH), un
+    client qui répond pour ce salon avec une autre empreinte retient le lancement, ce que dit le
+    chat (`LOC_BGD_CHAT_REGLAGES_ATTENTE`). L'hôte lance au premier tic où tous ces clients ont son
+    empreinte. Au bout de 20 tics (environ 10 s), le lancement est arrêté, et le chat nomme ceux qui
+    diffèrent encore, avec le message de l'empreinte des réglages (quitter le salon et le
+    rejoindre). Un joueur qui part, arrive ou n'est plus prêt annule aussi l'attente.
+  - Un client sans cette version de BetterGameExperience ne répond pas et n'est pas attendu.
+  - Journal : `salon : settings: the host's values written here: …` chez le client ;
+    `settings: launch held, waiting for …`, `every player has the host's values, launch` ou
+    `launch stopped, still different at …` chez l'hôte.
+  - Test hors jeu : [tests/test_reglages_salon.lua](tests/test_reglages_salon.lua).
 
 **Les correctifs POL** à ce jour : le choix des cases travaillées
 ([citoyens/README.md](../citoyens/README.md)).

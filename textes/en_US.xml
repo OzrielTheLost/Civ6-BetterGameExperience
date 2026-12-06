@@ -506,6 +506,9 @@
 		<Row Tag="LOC_BGD_CHAT_CONFIG_DIFFERENTE" Language="en_US">
 			<Text>{1}'s game settings differ from the host's. {1}, please leave the lobby and join it again before the game starts.</Text>
 		</Row>
+		<Row Tag="LOC_BGD_CHAT_REGLAGES_ATTENTE" Language="en_US">
+			<Text>Launch on hold: {1} does not have the host's natural wonder and city-state settings yet.</Text>
+		</Row>
 		<Row Tag="LOC_BGD_CHAT_CHECK_OK" Language="en_US">
 			<Text>BGE Check: every player has BetterGameExperience {1} enabled ({2}).</Text>
 		</Row>

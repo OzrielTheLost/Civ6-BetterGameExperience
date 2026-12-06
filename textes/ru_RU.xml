@@ -506,6 +506,9 @@
 		<Row Tag="LOC_BGD_CHAT_CONFIG_DIFFERENTE" Language="ru_RU">
 			<Text>Настройки партии у {1} отличаются от настроек хоста. {1}, выйдите из лобби и зайдите снова до начала партии.</Text>
 		</Row>
+		<Row Tag="LOC_BGD_CHAT_REGLAGES_ATTENTE" Language="ru_RU">
+			<Text>Запуск отложен: у {1} ещё нет настроек хоста для чудес природы и городов-государств.</Text>
+		</Row>
 		<Row Tag="LOC_BGD_CHAT_CHECK_OK" Language="ru_RU">
 			<Text>BGE Check: у всех игроков включён BetterGameExperience {1} ({2}).</Text>
 		</Row>
