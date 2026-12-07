@@ -1049,28 +1049,33 @@ vérifiés que par les tests sur l'exe.
 
 [resynchro_volume](src/resynchro_volume.rs), **hôte seulement**. À un contrôle de synchro de fin de
 tour, si l'hôte envoie à un joueur au moins `resynchro_volume_ko` Ko de deltas (500 par défaut) ou
-répare au moins `resynchro_volume_archives` archives (30 par défaut), il recharge tout le monde par
-le chemin de `reload_all`, dès ce contrôle. Un joueur sain reçoit 3 à 16 Ko et au plus une dizaine
-d'archives. Le joueur revenu en plein tour de BGE-2890AC recevait 5,5 à 5,9 Mo sur 74 à 83 archives à
+répare au moins `resynchro_volume_archives` archives (30 par défaut), et de nouveau au contrôle suivant
+du même joueur, il recharge tout le monde par le chemin de `reload_all`. Une grosse réparation qui a
+marché est suivie d'un petit contrôle : personne ne recharge. Un joueur sain reçoit 3 à 16 Ko et au
+plus une dizaine d'archives. Le joueur revenu en plein tour de BGE-2890AC recevait 5,5 à 5,9 Mo sur 74 à 83 archives à
 chaque tour, pendant 30 tours ([analyses/passage_de_tour_reseau](../analyses/passage_de_tour_reseau/README.md),
 piste 2).
 
 - **Mesure** : `sync_notes` compte chaque archive ajoutée à la réparation, et lit la taille de son
   delta dans le sérialiseur du gestionnaire, juste après sa copie (`[vtable+0x10]`, l'appel que le
   jeu fait lui-même ; vérifié dans les quatre exe).
-- **Garde-fou** : au plus un rechargement par ce chemin tous les 10 tours. Un nouveau dépassement
-  pendant ces 10 tours, contrôle de la partie rechargée compris, ne recharge rien : c'est annoncé
-  une fois dans le chat, avec le tour de reprise. Si le chargement recréait lui-même l'écart, on ne
-  recharge donc pas en boucle. Un rechargement déjà en cours n'est ni compté ni gêné.
+- **Garde-fou** : au plus un rechargement par ce chemin tous les 10 tours. Deux nouveaux
+  dépassements de suite pendant ces 10 tours ne rechargent rien : c'est annoncé une fois dans le
+  chat, avec le tour de reprise. Le compte repart de zéro au chargement : le premier gros contrôle de
+  la partie rechargée n'est qu'un premier dépassement. Si le chargement recréait lui-même l'écart, on
+  ne recharge donc pas en boucle. Un rechargement déjà en cours n'est ni compté ni gêné.
 - **Chat** (`partie.lua`, `Civ6Proxy_ResyncVolume(tour)`, en anglais comme les autres messages
   `BGE -`) : après le rechargement, qui l'a causé, avec le nombre d'archives et les Ko
   (`LOC_BGD_CHAT_SYNC_RELOAD_VOLUME`) ; la pause (`LOC_BGD_CHAT_SYNC_RELOAD_PAUSE`).
 - **Réglages**, dans `rollover_proxy.cfg` seulement (pas d'onglet) : `resynchro_volume=on|off`,
   `resynchro_volume_ko`, `resynchro_volume_archives`, lus à chaque contrôle.
 - **Journal** : `resync volume: player N: A archive(s), K KB repaired at turn T: the host reloads
-  everyone`, puis `… again … no automatic reload before turn T` ou `(paused)`.
+  everyone only if the next check is also over the limit`, puis `… the host reloads everyone`, puis
+  `… again … no automatic reload before turn T` ou `(paused)`.
 
-Pas encore essayé en partie : le seuil n'a été vérifié que sur les chiffres des rapports.
+Essayé en partie : avec un seuil d'une archive, rechargement au deuxième contrôle de suite ; avec le seuil
+par défaut, une réparation de 58 archives et 706 Ko suivie de petits contrôles ne recharge personne. Le
+seuil lui-même n'a été vérifié que sur les chiffres des rapports.
 
 ## Contrôle de synchro compact et réparations compressées
 

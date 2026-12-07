@@ -365,7 +365,7 @@ local function BGD_Publier()
 	end
 	-- Our drop protection level with our token of this lobby, read by the host whatever our version.
 	local departs = (BGD.niveau ~= nil) and (BGD.niveau .. "#" .. BGD.perso) or "";
-	if cfg:GetValue(BGD_CLE_DEPARTS) ~= departs then
+	if (cfg:GetValue(BGD_CLE_DEPARTS) or "") ~= departs then
 		cfg:SetValue(BGD_CLE_DEPARTS, departs);
 		change = true;
 	end

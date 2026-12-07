@@ -1638,6 +1638,24 @@ do
 	check(not Departs(l, 0) and not Departs(l, 1), "after Léo arrives: off");
 end
 
+-- Drop protection 2 bis. A machine with a lobby but no drop protection level (macOS) has nothing to
+-- announce: it must not publish that again at each change of the lobby.
+do
+	for _, hote in ipairs({ { nom = "Hôte", niveau = false }, { nom = "Hôte" } }) do
+		local l = NewLobby({ hote, { nom = "Mac", niveau = false } });
+		l.open();
+		local quoi = hote.niveau == false and "host without the level" or "host with the level";
+		for id = 0, 1 do
+			local m = l.machines[id];
+			local avant = m.envois;
+			check(avant ~= nil and avant < 10, quoi .. ", machine " .. id .. ": published " .. tostring(avant) .. " time(s)");
+			m.events.PlayerInfoChanged.Fire(0);
+			m.events.PlayerInfoChanged.Fire(1);
+			check(m.envois == avant, quoi .. ", machine " .. id .. ": not published again");
+		end
+	end
+end
+
 -- Drop protection 3. A level that does not count: left on a seat by a saved game, written with
 -- another personal token, or of a player the host does not list.
 do

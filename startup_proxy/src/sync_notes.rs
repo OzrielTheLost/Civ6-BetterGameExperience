@@ -302,6 +302,7 @@ pub unsafe fn written(serializer: usize) -> u64 {
 /// A new game (the in-game interface loads).
 pub fn new_game() {
     *NOTES.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    crate::resynchro_volume::nouvelle_partie();
 }
 
 /// `Civ6Proxy_SyncNotes()` → the notes since the last call, separated by ";" (empty when none).
