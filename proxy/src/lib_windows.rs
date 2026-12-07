@@ -1,6 +1,7 @@
 // Racine du crate sous Windows, incluse par lib.rs (voir lib.rs pour la description).
 
 mod absent_reactivation;
+mod analyse_villes;
 mod avancement;
 mod carte;
 mod citoyens;
@@ -410,6 +411,7 @@ pub unsafe extern "system" fn DllMain(module: win::HMODULE, reason: u32, reserve
             wmd::on_proxy_unload();
             ui::on_proxy_unload();
             journal_chokepoints::on_proxy_unload();
+            analyse_villes::on_proxy_unload();
             delaunay::on_proxy_unload();
             executions::on_proxy_unload();
             messages_retenus::on_proxy_unload();
