@@ -1190,6 +1190,52 @@ piste 1.
   `sync_notes`), table `14104ead0` ; en DX11 .74 : `1407f5ac2`, `140dbc070`, `1407f53d0`,
   `14103f590`.
 
+## Contrôles de synchro d'une partie quittée
+
+[controles_perimes](src/controles_perimes.rs) (`controles_perimes=on|off`, `on` par défaut, dans
+`rollover_proxy.cfg` seulement), **hôte seulement**, Windows seulement.
+
+- **Le bug.** L'hôte range les contrôles de fin de tour reçus des clients dans une file du
+  gestionnaire des contrôles, qui vit du lancement à la fermeture du jeu. Un contrôle d'un tour que
+  l'hôte n'a pas encore atteint y reste. Rien ne vide cette file quand on quitte la partie : un
+  joueur qui quitte une partie qu'il hébergeait, puis en héberge une autre sans relancer le jeu,
+  compare ces vieux contrôles aux archives de la nouvelle partie. Il en sort des écarts imaginaires,
+  des réparations envoyées au joueur qui a ce numéro dans la nouvelle partie, et parfois des objets
+  « d'un seul côté » qui font recharger tout le monde.
+- **Le correctif.** Au départ de la partie (la fonction qui écrit « Network manager leaving game. »
+  dans `net_message_debug.log`), le module relève l'empreinte de chaque contrôle encore en file. Un
+  contrôle relevé qui arrive ensuite au gestionnaire de l'hôte est rendu « traité » sans être
+  comparé : le jeu le retire de la file comme un contrôle traité. Chaque empreinte ne sert qu'une
+  fois, et le premier contrôle qui n'est pas relevé vide la liste.
+- **L'empreinte** : les champs d'en-tête du message que le jeu recopie quand il décale la file
+  (joueur, contrôle de test…) et le nombre d'archives. Pas l'adresse de ses données : en décalant la
+  file, le jeu recopie chaque contrôle dans la case d'avant, qui garde son propre stockage. La file
+  est parcourue dans l'ordre d'arrivée : les contrôles relevés passent avant ceux de la partie
+  suivante, et un contrôle neuf identique n'est pas pris pour l'un d'eux.
+- **Départ depuis un autre fil.** `Network.LeaveGame` appelé depuis le Lua de l'interface en partie
+  (le jeu ne le fait que depuis le menu principal, mais un mod peut le faire) relève la file pendant
+  que le jeu peut la décaler. Une empreinte mal lue : ce contrôle et les suivants sont comparés,
+  comme sans ce module. Un contrôle relevé deux fois : l'empreinte en trop attend le premier
+  contrôle de la partie suivante, qui vide la liste ; au pire, s'il lui est identique, ce contrôle
+  est rendu « traité » sans être comparé.
+- **Sites, sans table d'adresses**, vérifiés à l'installation et par `sites_in_known_exes` :
+  - le départ, par sa chaîne et le motif exact de son début (son appel à `__chkstk` est refait dans
+    le trampoline) ;
+  - le pointeur global du gestionnaire, écrit par sa fonction de création (0xc8 octets,
+    `FGameSyncManager.h`) ;
+  - l'appel du gestionnaire de l'hôte dans la boucle de la file, par le motif de
+    `reparation_synchro`, suivi de la lecture du nombre d'entrées et de leur taille (0x68).
+  - En DX12 .74 : départ `1402849f0`, global `142392ee8`, appel `1407f9d26` ; en DX11 .74 :
+    `1402831a0`, `14235b868`, `1407f8b16`.
+- **Ordre.** L'appel de la boucle est redirigé après tous les autres modules qui le redirigent
+  (`sync_notes`, `reparation_synchro`, `loyaute`…) : ce détour est appelé le premier, et un
+  contrôle périmé n'atteint aucun d'eux.
+- **Journal** : au départ, s'il reste des contrôles en file, `stale sync checks: leaving the game
+  with N client check(s) still queued…` ; puis, pour chacun, `stale sync checks: player P's check
+  from a game left earlier answered as handled, not compared (K left)` ; si un contrôle non relevé
+  arrive alors que la liste n'est pas vide, `stale sync checks: player P's check was not noted when
+  the game was left; the N noted check(s) that never came up are dropped`.
+
 ## Compiler, tester, installer
 
 ```bash
