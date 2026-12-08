@@ -290,6 +290,24 @@
 		<Row Tag="LOC_BGD_OPT_RELECTURE_FIDELE_AIDE" Language="pl_PL">
 			<Text>Gdy host ponownie wysyła zdesynchronizowane dane, gra wczytuje je dokładnie tak, jak zapisał je host: operacje jednostek i bonusy śledzone przez SI nie są już podwajane, analizy Kongresu Światowego zachowują swoje wartości, drzewa zachowań SI pozostają połączone, a dane zgodne już z danymi hosta pozostają nietknięte (mniej desynchronizacji kończących się pełnym ponownym wczytaniem). Działa nawet wtedy, gdy inni gracze nie mają tej wersji.</Text>
 		</Row>
+		<Row Tag="LOC_BGD_OPT_CREATION_SUR_PLACE_NOM" Language="pl_PL">
+			<Text>Brakujące obiekty naprawiane bez wczytywania</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_CREATION_SUR_PLACE_AIDE" Language="pl_PL">
+			<Text>Gdy host ma obiekty (jednostki, formacje, miasta, dzielnice, szlaki handlowe, modyfikatory, operacje, drzewa zachowań i kontrakty SI), których brakuje w twojej grze, lub odwrotnie, twoja gra tworzy je albo usuwa, zamiast wczytywać całą rozgrywkę od nowa. Jeśli nie da się tego zrobić bezpiecznie, gra wczytuje się jak zwykle. Tylko Gathering Storm. Działa tylko wtedy, gdy host ma wersję BGE, która to obsługuje. Naprawa utrzymuje się tylko wtedy, gdy wszyscy ludzcy gracze mają tę wersję; w przeciwnym razie te same obiekty wracają, aż gra zostanie wczytana od nowa.</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_CONTROLE_COMPACT_NOM" Language="pl_PL">
+			<Text>Zwięzła kontrola synchronizacji na koniec tury</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_CONTROLE_COMPACT_AIDE" Language="pl_PL">
+			<Text>Na koniec każdej tury wysyła hostowi krótki skrót kontroli synchronizacji zamiast całej tabeli, która na dużych mapach zajmuje setki KB. Gdy coś się różni, wymieniane są tylko różniące się wpisy. Tylko z hostem, który ma tę samą wersję; w przeciwnym razie wysyłana jest kontrola gry.</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_REPARATIONS_COMPRESSEES_NOM" Language="pl_PL">
+			<Text>Skompresowane naprawy synchronizacji</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_REPARATIONS_COMPRESSEES_AIDE" Language="pl_PL">
+			<Text>Jako host kompresuje dane wysyłane w celu naprawy zdesynchronizowanego gracza. Każda naprawa jest sprawdzana po dotarciu: naprawa, która nie przejdzie kontroli, nie jest stosowana, a zamiast niej żądana jest pełna ponowna synchronizacja. Tylko dla graczy z tą samą wersją.</Text>
+		</Row>
 		<Row Tag="LOC_BGD_OPT_UI_CHARGES_NOM" Language="pl_PL">
 			<Text>Ładunki budowniczych na ich fladze</Text>
 		</Row>
@@ -496,6 +514,9 @@
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_ARRIVEE" Language="pl_PL">
 			<Text>{1}: dołączenie bez BetterGameExperience (lub z inną wersją), gdy poprawki POL są włączone. Rozgrywka tego gracza ulegnie desynchronizacji.</Text>
+		</Row>
+		<Row Tag="LOC_BGD_CHAT_ARRIVEE_POL_COUPES" Language="pl_PL">
+			<Text>{1}: dołączenie bez BetterGameExperience, gdy poprawki POL są włączone. Poprawki POL zostają wyłączone dla wszystkich: na koniec następnej tury wszyscy wczytują ponownie grę hosta.</Text>
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_NFLM_ACTIF" Language="pl_PL">
 			<Text>No First/Last moves włączone.</Text>

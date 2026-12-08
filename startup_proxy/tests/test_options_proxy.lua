@@ -188,7 +188,7 @@ do
 		if not stacks[b.parent] then rows = -100; end
 		if b.name == "PullDownParameterInstance" then rows = rows + 1; else titles = titles + 1; end
 	end
-	Check("56 réglages et 7 titres (crédits compris), dans le panneau", rows == 56 and titles == 7);
+	Check("59 réglages et 7 titres (crédits compris), dans le panneau", rows == 59 and titles == 7);
 
 	-- Options avancées : performances et diagnostic, cachées par défaut derrière un bouton.
 	local function StackOf(name)
@@ -258,7 +258,7 @@ do
 	for _, b in ipairs(m.built) do
 		if b.name == "PullDownParameterInstance" then rows = rows + 1; end
 	end
-	Check("release : 48 réglages", rows == 48);
+	Check("release : 51 réglages", rows == 51);
 	Check("release : réglages de diagnostic absents", m.Row("Journal des scripts et XML chargés") == nil
 		and m.Row("Mesure du coût des épingles") == nil and m.Row("Diagnostic des accords entre joueurs") == nil
 		and m.Row("Profil des zones de l'exe") == nil);

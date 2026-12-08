@@ -290,6 +290,24 @@
 		<Row Tag="LOC_BGD_OPT_RELECTURE_FIDELE_AIDE" Language="es_ES">
 			<Text>Cuando el anfitrión reenvía datos desincronizados, el juego los vuelve a leer exactamente como el anfitrión los escribió: las operaciones de unidades y los impulsos que sigue la IA ya no se duplican, los análisis del Congreso Mundial conservan sus valores, los árboles de comportamiento de la IA siguen enlazados y los datos que ya coinciden con los del anfitrión no se tocan (menos desincronizaciones que acaban en una recarga completa). Funciona aunque los demás jugadores no tengan esta versión.</Text>
 		</Row>
+		<Row Tag="LOC_BGD_OPT_CREATION_SUR_PLACE_NOM" Language="es_ES">
+			<Text>Objetos ausentes reparados sin recarga</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_CREATION_SUR_PLACE_AIDE" Language="es_ES">
+			<Text>Cuando el anfitrión tiene objetos (unidades, formaciones, ciudades, distritos, rutas comerciales, modificadores, operaciones, árboles de comportamiento y contratos de la IA) que tu juego no tiene, o al revés, tu juego los crea o los elimina en vez de recargar toda la partida. Si no puede hacerlo sin riesgo, la partida se recarga como siempre. Solo Gathering Storm. Solo se activa si el anfitrión tiene una versión de BGE compatible. Una reparación solo se mantiene si todos los jugadores humanos tienen esta versión; si no, los mismos objetos vuelven una y otra vez hasta que la partida se recarga.</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_CONTROLE_COMPACT_NOM" Language="es_ES">
+			<Text>Comprobación de sincronización compacta al final del turno</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_CONTROLE_COMPACT_AIDE" Language="es_ES">
+			<Text>Al final de cada turno, envía al anfitrión un breve resumen de tu comprobación de sincronización en lugar de la tabla completa, que llega a cientos de KB en mapas grandes. Cuando algo difiere, solo se intercambian las entradas diferentes. Solo con un anfitrión que tenga esta misma versión; si no, se envía la comprobación del juego.</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_REPARATIONS_COMPRESSEES_NOM" Language="es_ES">
+			<Text>Reparaciones de sincronización comprimidas</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_REPARATIONS_COMPRESSEES_AIDE" Language="es_ES">
+			<Text>Como anfitrión, comprime los datos enviados para reparar a un jugador desincronizado. Cada reparación se verifica al llegar: una que no supera la verificación no se aplica y, en su lugar, se pide una resincronización completa. Solo para jugadores con esta misma versión.</Text>
+		</Row>
 		<Row Tag="LOC_BGD_OPT_UI_CHARGES_NOM" Language="es_ES">
 			<Text>Cargas de los constructores en su bandera</Text>
 		</Row>
@@ -496,6 +514,9 @@
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_ARRIVEE" Language="es_ES">
 			<Text>{1}: se ha unido sin BetterGameExperience (o con otra versión) mientras las correcciones POL están activas. Su partida se va a desincronizar.</Text>
+		</Row>
+		<Row Tag="LOC_BGD_CHAT_ARRIVEE_POL_COUPES" Language="es_ES">
+			<Text>{1}: se ha unido sin BetterGameExperience mientras las correcciones POL están activas. Las correcciones POL se desactivan para todos: todos recargan la partida del anfitrión al final del próximo turno.</Text>
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_NFLM_ACTIF" Language="es_ES">
 			<Text>No First/Last moves activo.</Text>

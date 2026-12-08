@@ -563,20 +563,29 @@ mod tests {
         lib += include_str!("remap_leger.rs");
         lib += include_str!("maths_communes.rs");
         lib += include_str!("resynchro_volume.rs");
+        lib += include_str!("creation_sur_place.rs");
+        lib += include_str!("loyaute.rs");
+        lib += include_str!("ecouteurs_lua.rs");
+        lib += include_str!("attente_ecouteurs.rs");
+        lib += include_str!("synchro_compacte_regle.rs");
         // Correctifs de stabilité (POL) : pas de réglage joueur. Leurs clés ne sont lues que par les
         // builds de diagnostic (feature `diag`), pour comparer avec le jeu d'origine. Les seuils de
-        // la resynchro au volume (hôte seulement) se règlent dans le fichier, sans onglet.
-        const SANS_ONGLET: [&str; 10] = [
+        // la resynchro au volume (hôte seulement) se règlent dans le fichier, sans onglet, comme la
+        // loyauté des villes dans le contrôle de synchro.
+        const SANS_ONGLET: &[&str] = &[
             "unites_promises",
             "visibilite_chargee",
             "ecouteurs_charges",
             "preferences_chargees",
             "maths_communes",
+            "ecouteurs_lua",
+            "attente_ecouteurs",
             "vision_guerre",
             "progression_unites",
             "resynchro_volume",
             "resynchro_volume_ko",
             "resynchro_volume_archives",
+            "loyaute_synchro",
         ];
         let read: Vec<&str> = lib.split("strip_prefix(\"").skip(1).map(|s| s.split("=\")").next().unwrap()).collect();
         let tab: Vec<&str> = LUA_BLOCK.split("cle = \"").skip(1).map(|s| s.split('"').next().unwrap()).collect();

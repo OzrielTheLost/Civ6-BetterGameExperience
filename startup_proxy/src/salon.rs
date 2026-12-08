@@ -6,6 +6,7 @@
 //! contexte ses fonctions natives (`NATIVES`) : `Civ6Proxy_Version()`, `Civ6Proxy_Jeton()`,
 //! `Civ6Proxy_Journal(texte)`, `Civ6Proxy_FixerPol(actif, raison)`,
 //! `Civ6Proxy_FixerDeparts(actif, raison)`, `Civ6Proxy_NiveauDeparts()`,
+//! `Civ6Proxy_FixerSynchro(joueur)`, `Civ6Proxy_NiveauSynchro()`,
 //! `Civ6Proxy_VersionInstallee()` et d'autres.
 //!
 //! **Le BGE Check.** Après la lecture de `StagingRoom.xml` (ou de celui de MPH), `patch_staging_xml`
@@ -31,7 +32,7 @@
 //!
 //! Une machine qui n'appliquerait pas ces correctifs ne doit pas s'annoncer : `Civ6Proxy_Version()`
 //! rend alors nil et la raison (proxy de GameCore absent, désactivé, d'une autre version que ce
-//! proxy, ou correctifs non posés).
+//! proxy, ou correctifs non posés, ceux de GameCore comme ceux de ce proxy : `retirer_pol`).
 //!
 //! La version annoncée est celle de ce proxy, mais les correctifs POL sont ceux du proxy de GameCore :
 //! après une installation partielle (une seule des deux DLL mise à jour), deux machines annonceraient
@@ -71,15 +72,33 @@ pub fn partie_reseau() -> bool {
     RESEAU.load(Ordering::Relaxed)
 }
 
+/// Le premier correctif POL de ce proxy qui ne s'est pas posé, et pourquoi : sans lui, cette machine
+/// n'appliquerait pas les mêmes règles que les autres (voir l'en-tête). Le pendant du bit `ST_POL`
+/// que retirent les modules du proxy de GameCore quand leur site manque.
+static RETRAIT: Mutex<Option<String>> = Mutex::new(None);
+
+/// Un correctif POL de ce proxy ne s'est pas posé : cette machine n'annonce plus les correctifs POL.
+/// La première raison est gardée.
+pub fn retirer_pol(raison: &str) {
+    let mut r = RETRAIT.lock().unwrap_or_else(|e| e.into_inner());
+    if r.is_none() {
+        *r = Some(raison.to_string());
+    }
+}
+
 /// Bits de `RolloverProxyStatus`, l'export d'état du proxy de GameCore (proxy/src/lib_windows.rs).
 const ST_ORIGINAL: u32 = 2;
 const ST_POL: u32 = 16;
 
 /// Pourquoi cette machine n'appliquerait pas les correctifs POL, ou None si elle les appliquera.
-/// Proxy de GameCore déjà chargé : il le dit lui-même (bit ST_POL). Sinon, il le sera au lancement
-/// de la partie, avec le fichier de réglages tel qu'il est.
+/// Un correctif de ce proxy non posé (`retirer_pol`) l'emporte. Proxy de GameCore déjà chargé : il
+/// le dit lui-même (bit ST_POL). Sinon, il le sera au lancement de la partie, avec le fichier de
+/// réglages tel qu'il est.
 /// Ensuite, dans les deux cas, sa version doit être celle de ce proxy (`version_differente`).
 fn pol_indisponible() -> Option<String> {
+    if let Some(raison) = RETRAIT.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+        return Some(raison);
+    }
     let m = unsafe { crate::win::GetModuleHandleW(crate::win::wide(crate::noms::GAMECORE_PROXY).as_ptr()) };
     unsafe {
         let p = if m.is_null() { std::ptr::null_mut() } else { crate::win::GetProcAddress(m, b"RolloverProxyStatus\0".as_ptr()) };
@@ -227,7 +246,8 @@ fn version_du_fichier() -> Option<String> {
 /// encore publiés. Une machine dont le tampon de réception n'a pas pu être agrandi (`debit_steam`)
 /// ajoute `-t0` : elle planterait sur les gros morceaux réseau des autres. Une autre machine n'est
 /// donc comptée, pour les correctifs POL comme pour les gros morceaux, que si elle annonce la même
-/// chose.
+/// chose. Le contrôle compact ne change pas cette version : il est annoncé à part
+/// (`Civ6Proxy_SynchroCompacteProtocole`, `BGD_SYNCHRO_COMPACTE` dans salon.lua).
 pub fn version_annoncee() -> String {
     #[cfg(feature = "diag")]
     return format!("{VERSION}-diag{}", crate::debit_steam::announced_suffix());
@@ -438,8 +458,11 @@ pub const NATIVES: Natives = &[
     (lua_fix_pol, b"Civ6Proxy_FixerPol\0"),
     (lua_fix_departs, b"Civ6Proxy_FixerDeparts\0"),
     (lua_niveau_departs, b"Civ6Proxy_NiveauDeparts\0"),
+    (crate::synchro_commune::lua_niveau, b"Civ6Proxy_NiveauSynchro\0"),
+    (crate::synchro_commune::lua_fixer, b"Civ6Proxy_FixerSynchro\0"),
     (lua_version_installee, b"Civ6Proxy_VersionInstallee\0"),
     (lua_medias, b"Civ6Proxy_MediasPings\0"),
+    (crate::synchro_compacte::lua_protocole, b"Civ6Proxy_SynchroCompacteProtocole\0"),
     (lua_unknown_exe, b"Civ6Proxy_ExeInconnu\0"),
     (crate::remap::lua_forget, b"Civ6Proxy_RemapOublier\0"),
 ];
@@ -456,6 +479,8 @@ const PARTIE_NATIVES: Natives = &[
     (lua_pol_state, b"Civ6Proxy_PolActifs\0"),
     (lua_departs_state, b"Civ6Proxy_DepartsActifs\0"),
     (lua_niveau_departs, b"Civ6Proxy_NiveauDeparts\0"),
+    (crate::synchro_commune::lua_niveau, b"Civ6Proxy_NiveauSynchro\0"),
+    (crate::synchro_commune::lua_fixer, b"Civ6Proxy_FixerSynchro\0"),
     (lua_garde, b"Civ6Proxy_GardeMessages\0"),
     (lua_wipes, b"Civ6Proxy_GardeWipes\0"),
     (lua_double_load_refused, b"Civ6Proxy_DoubleLoadRefused\0"),
@@ -471,9 +496,11 @@ const PARTIE_NATIVES: Natives = &[
     (crate::reload_all::lua_start, b"Civ6Proxy_ReloadAllStart\0"),
     (crate::reload_all::lua_recheck, b"Civ6Proxy_ReloadAllRecheck\0"),
     (crate::resynchro_volume::lua_resync, b"Civ6Proxy_ResyncVolume\0"),
+    (crate::coupure_pol::lua_couper, b"Civ6Proxy_CouperPol\0"),
     (crate::rejoin::lua_keep_check, b"Civ6Proxy_RejoinKeepCheck\0"),
     (crate::absent_turn::lua_end_turn, b"Civ6Proxy_EndTurnFor\0"),
     (crate::debit_steam::lua_set_peers, b"Civ6Proxy_MorceauxReseau\0"),
+    (crate::synchro_compacte::lua_joueurs, b"Civ6Proxy_SynchroCompacte\0"),
 ];
 const OPTION_NATIVES: Natives = &[
     (lua_log, b"Civ6Proxy_Journal\0"),
@@ -507,6 +534,9 @@ pub unsafe fn prepare_partie(l: *mut std::ffi::c_void, src: &[u8]) -> Vec<u8> {
     crate::relink::new_game();
     crate::rejoin::new_game();
     crate::sync_notes::new_game();
+    crate::creation_sur_place::nouvelle_partie();
+    crate::coupure_pol::nouvelle_partie();
+    crate::synchro_compacte::new_game();
     publish_natives(l, PARTIE_NATIVES, "partie");
     patch_in_game_lua(src)
 }

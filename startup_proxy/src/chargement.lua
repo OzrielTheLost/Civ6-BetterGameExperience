@@ -13,8 +13,13 @@
 -- In a network game, one case is corrected here: the host's last verdict reached this machine
 -- after its lobby stopped following it (launch countdown), so the lobby concluded "off" while
 -- everyone else had "on". The player configurations as loaded with the game hold that last
--- verdict: if it is active and names this machine, POL is turned on. Never turned off here. The
--- same for the host's drop protection verdict.
+-- verdict: if it is active and names this machine, POL is turned on. The same for the host's drop
+-- protection verdict.
+-- Turned off here when the host's verdict of this game (carrying the token of the host's own
+-- announcement) is off: the host turns it off in game when a player without BGE joins (partie.lua),
+-- then reloads everyone, so every machine with this version turns its fixes off at the same load,
+-- before the game is read. The drop protection too, when the host's drop verdict of this game is off
+-- as well. A verdict of another game (a saved game's) or one that cannot be read changes nothing.
 -- Checked when the game is loaded and again when the load screen closes: a verdict received during
 -- the load (a player who joined a game in progress) is applied before the player plays.
 -- ===========================================================================
@@ -59,8 +64,19 @@ local function BGD_DepartsAuLancement()
 	return false;
 end
 
+-- The host's verdicts of this game turned off: POL, and the drop protection.
+local function BGD_CoupesAuLancement()
+	local ch = PlayerConfigurations[Network.GetGameHostPlayerID()];
+	if ch == nil then return false, false; end
+	local _, jetonHote = string.match(tostring((ch:GetValue("BGD_VERSION"))), "^([^@#:]*)@([^@#:]*)#([^@#:,]*)$");
+	if jetonHote == nil then return false, false; end
+	local _, vJeton, actif = string.match(tostring((ch:GetValue("BGD_VERDICT"))), "^([^@#:]*)@([^@#:]*):([01]):(.*)$");
+	local _, dJeton, dActif = string.match(tostring((ch:GetValue("BGD_VERDICT_DEPARTS"))), "^(%d+)@([^@#:]*):([01])$");
+	return vJeton == jetonHote and actif == "0", dJeton == jetonHote and dActif == "0";
+end
+
 if Civ6Proxy_FixerPol ~= nil then
-	local dit, ditDeparts = false, false;
+	local dit, ditDeparts, ditCoupe, ditDepartsCoupes = false, false, false, false;
 	local function BGD_PolDuChargement()
 		local ok, err = pcall(function()
 			if Civ6Proxy_PartieReseau ~= nil then
@@ -85,6 +101,24 @@ if Civ6Proxy_FixerPol ~= nil then
 						Civ6Proxy_Journal("load: drop protection on (launch data)");
 					end
 				end
+				local polCoupe, departsCoupes = BGD_CoupesAuLancement();
+				if polCoupe then
+					Civ6Proxy_FixerPol(0, "host verdict off");
+					if Civ6Proxy_Journal ~= nil and not ditCoupe then
+						ditCoupe = true;
+						Civ6Proxy_Journal("load: POL fixes off (host verdict off)");
+					end
+				end
+				-- Only with POL: while POL is on, the drop protection is on whatever its own state
+				-- (pol::departs in the GameCore proxy), and the host turns the drop verdict off in game
+				-- only together with POL's. A drop verdict off from the lobby changes nothing here.
+				if polCoupe and departsCoupes and Civ6Proxy_FixerDeparts ~= nil then
+					Civ6Proxy_FixerDeparts(0, "host verdict off");
+					if Civ6Proxy_Journal ~= nil and not ditDepartsCoupes then
+						ditDepartsCoupes = true;
+						Civ6Proxy_Journal("load: drop protection off (host verdict off)");
+					end
+				end
 			end
 		end);
 		if not ok and Civ6Proxy_Journal ~= nil then
@@ -92,7 +126,7 @@ if Civ6Proxy_FixerPol ~= nil then
 		end
 	end
 	Events.LoadScreenContentReady.Add(function()
-		dit, ditDeparts = false, false;
+		dit, ditDeparts, ditCoupe, ditDepartsCoupes = false, false, false, false;
 		BGD_PolDuChargement();
 	end);
 	Events.LoadScreenClose.Add(BGD_PolDuChargement);

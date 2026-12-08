@@ -43,6 +43,10 @@
 //! différait, pour le rechargement de tous) : ce module est posé après lui et appelle son relais, les
 //! deux voient donc chaque contrôle et chaque archive réparée par delta.
 //!
+//! **Modificateurs.** À un client qui a le niveau de synchro (`loyaute`), un modificateur qui diffère part
+//! toujours en données de création, hors de ces comptes : son numéro a pu passer d'un objet à un autre, et
+//! le client le refait (`creation_sur_place`), même s'il vient de le perdre avec l'objet retiré.
+//!
 //! Les clients exécutent le code d'origine : il suffit que l'hôte ait ce proxy pour que ses clients
 //! en profitent. Après `reparation_synchro_essais` escalades de suite pour une même archive, l'hôte
 //! revient au delta d'origine (noté une fois) : une archive qui ne peut pas converger ainsi, comme
@@ -67,7 +71,7 @@
 
 use crate::{exe, log, patch, win};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -77,8 +81,8 @@ use std::time::{Duration, Instant};
 // lu (création).
 
 /// Parcours de la file `1407f7db0` -> gestionnaire de l'hôte `1407f46c0(mgr, check) -> bool traité`.
-const SIG_CHECK: &str = "48 8B D7 48 8B CE E8 ?? ?? ?? ?? 84 C0 0F 84 ?? ?? ?? ?? 48 8B 56 40";
-const SIG_CHECK_CALL: usize = 6;
+pub(crate) const SIG_CHECK: &str = "48 8B D7 48 8B CE E8 ?? ?? ?? ?? 84 C0 0F 84 ?? ?? ?? ?? 48 8B 56 40";
+pub(crate) const SIG_CHECK_CALL: usize = 6;
 /// Gestionnaire de l'hôte, branche des hachages différents -> constructeur de delta
 /// `1407f6b00(mgr, snapshot, stream, &clientVars, key, archive)`.
 const SIG_DELTA: &str = "48 8B 43 08 4D 8D 4E 10 48 8B B5 ?? ?? ?? ?? 4C 8D 45 ?? 48 89 44 24 28 \
@@ -150,7 +154,10 @@ type CreateFn = unsafe extern "system-unwind" fn(usize, usize, usize, u64, usize
 static ORIG_CHECK: AtomicUsize = AtomicUsize::new(0);
 static ORIG_DELTA: AtomicUsize = AtomicUsize::new(0);
 static CREATE: AtomicUsize = AtomicUsize::new(0);
+static INSTALLE: AtomicBool = AtomicBool::new(false);
 static LOGS: AtomicU32 = AtomicU32::new(0);
+/// Modificateurs envoyés en données de création pendant le contrôle en cours.
+static MODIFICATEURS: AtomicU32 = AtomicU32::new(0);
 const MAX_LOGS: u32 = 400;
 
 fn log_limited(msg: &str) {
@@ -246,7 +253,8 @@ pub enum Action {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Why {
-    /// Aucune variable modifiée, d'un côté ni de l'autre : le delta ne réparerait rien.
+    /// Aucune variable modifiée, d'un côté ni de l'autre, ou des variables que rien ne marque (`loyaute`) :
+    /// le delta ne réparerait pas tout.
     Empty,
     /// Déjà désynchronisée au contrôle précédent du même joueur.
     Consecutive,
@@ -425,6 +433,7 @@ unsafe extern "system-unwind" fn check_hook(mgr: usize, msg: usize) -> u8 {
     let cfg = config(true);
     let (player, test) = (rd::<i32>(msg + MSG_PLAYER), rd::<u8>(msg + MSG_TEST) != 0);
     with_state(|s| s.begin(player, test));
+    MODIFICATEURS.store(0, Ordering::Relaxed);
     if let Some(pattern) = cfg.bench.as_deref() {
         if test || cfg.bench_real {
             let forced = bench_force(mgr, msg, pattern, cfg.bench_max);
@@ -446,6 +455,10 @@ unsafe extern "system-unwind" fn check_hook(mgr: usize, msg: usize) -> u8 {
                 if cfg.mode == Mode::Count { " (count mode: would have been)" } else { "" }
             ));
         }
+        let m = MODIFICATEURS.swap(0, Ordering::Relaxed);
+        if m > 0 {
+            log_limited(&format!("sync repair: player {p}: {m} modifier(s) sent as creation data, for the client to build again"));
+        }
     }
     processed
 }
@@ -465,7 +478,31 @@ unsafe extern "system-unwind" fn delta_hook(mgr: usize, snap: usize, stream: usi
         std::slice::from_raw_parts(list.data, list.len as usize).iter().filter(|&&i| (i as usize) < n_vars).count()
     };
     let host = rd::<u64>(archive + AR_DIRTY_LEN);
-    let empty = host == 0 && client == 0;
+    let nom = type_name(archive);
+    let mode_reel = !matches!(cfg.mode, Mode::Off | Mode::Count);
+    if crate::creation_sur_place::Genre::Modificateur.est(&nom) && mode_reel && crate::loyaute::client_au_niveau() {
+        // Refait `attempts` contrôles de suite au plus, puis comme les autres archives.
+        let track = with_state(|s| s.mismatch(key));
+        if track.streak <= cfg.attempts {
+            MODIFICATEURS.fetch_add(1, Ordering::Relaxed);
+            let avant = crate::sync_notes::written(stream);
+            let create: CreateFn = std::mem::transmute(CREATE.load(Ordering::Relaxed));
+            create(mgr, snap, stream, key, archive);
+            crate::sync_notes::rebuilt(&nom, crate::sync_notes::written(stream).saturating_sub(avant));
+            return;
+        }
+        if track.streak == cfg.attempts + 1 {
+            log_limited(&format!("sync repair: {nom}#{key:x} out of sync after {} rebuilds -> stock delta", cfg.attempts));
+        }
+    }
+    // Ses deux variables de plus ne sont jamais marquées : toujours toutes, hors du budget des escalades.
+    if nom.as_bytes() == crate::loyaute::NOM && mode_reel {
+        with_state(|s| s.mismatch(key));
+        let all: Vec<u32> = (0..n_vars as u32).collect();
+        let full = VarList { data: all.as_ptr(), cap: n_vars as u32, _pad0: 0, len: n_vars as u32, _pad1: 0 };
+        return orig(mgr, snap, stream, &full, key, archive);
+    }
+    let empty = host == 0 && client == 0 || nom.as_bytes() == crate::loyaute::NOM;
     let gave_up = |t: &Track| t.escalated >= cfg.attempts;
     let (action, why, track, say) = with_state(|s| {
         let track = s.mismatch(key);
@@ -486,8 +523,7 @@ unsafe extern "system-unwind" fn delta_hook(mgr: usize, snap: usize, stream: usi
         };
         {
             log_limited(&format!(
-                "sync repair: {}#{key:x} out of sync {} check(s) in a row ({why:?}; {host} host + {client} client modified of {n_vars}) -> {what}",
-                type_name(archive),
+                "sync repair: {nom}#{key:x} out of sync {} check(s) in a row ({why:?}; {host} host + {client} client modified of {n_vars}) -> {what}",
                 track.streak
             ));
         }
@@ -596,6 +632,11 @@ pub fn locate(text: &[u8], text_va: usize) -> Result<Sites, String> {
     Ok(Sites { check_call, handler, delta_call, delta_builder, create_call, create_builder, check_target, delta_target })
 }
 
+/// Posé : cette machine, hôte, envoie aux clients qui le déclarent les modificateurs à refaire.
+pub fn installed() -> bool {
+    INSTALLE.load(Ordering::Relaxed)
+}
+
 /// Appelé par DllMain : aucun code de l'exe n'a encore tourné.
 pub unsafe fn install() {
     let text_cfg = crate::options::read_config().map(|(t, _)| t).unwrap_or_default();
@@ -647,6 +688,7 @@ pub unsafe fn install() {
     // décision d'origine.
     patch::write_rel32(sites.delta_call, r_delta);
     patch::write_rel32(sites.check_call, r_check);
+    INSTALLE.store(true, Ordering::Relaxed);
     let ghidra = |a: usize| a - module + 0x1_4000_0000;
     log(&format!(
         "sync repair: installed, mode {:?} (host handler {:#x}, delta {:#x} -> {:#x}, creation {:#x}){}",

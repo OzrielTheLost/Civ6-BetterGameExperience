@@ -34,16 +34,26 @@ mod relink;
 mod pings;
 mod snapshots;
 mod reparation_synchro;
+mod synchro_compacte;
 mod cache_synchro;
 mod relecture_sur_place;
+mod archives;
+mod creation_sur_place;
+mod loyaute;
+mod synchro_commune;
 mod maths_communes;
+mod ecouteurs_lua;
+mod attente_ecouteurs;
 mod medias;
 mod rejoin;
 mod flush;
 mod sync_notes;
+mod coupure_pol;
+mod controles_perimes;
 mod remap;
 mod reload_all;
 mod resynchro_volume;
+mod index_synchro;
 mod motifs;
 mod assets;
 mod ramasse_miettes;
@@ -94,6 +104,20 @@ pub extern "system" fn BgdPartieReseau() -> u32 {
     salon::partie_reseau() as u32
 }
 
+/// Export lu par le proxy de GameCore (`messages_retenus`) avant chaque message : 1 s'il doit arrêter
+/// de vider sa file, des événements attendant leurs écouteurs Lua (voir `attente_ecouteurs`).
+#[no_mangle]
+pub extern "system" fn BgdEvenementsEnAttente() -> u32 {
+    attente_ecouteurs::en_attente()
+}
+
+/// Export appelé par le proxy de GameCore (`messages_retenus`) à chaque nouveau contexte de partie :
+/// les comptes de `attente_ecouteurs` repartent de zéro.
+#[no_mangle]
+pub extern "system" fn BgdEvenementsNouvellePartie() {
+    attente_ecouteurs::nouvelle_partie()
+}
+
 /// Exports lus par le proxy de GameCore (`executions`) : le compteur des messages qu'il exécute, et
 /// l'état de ses détours (voir `cache_synchro`).
 #[no_mangle]
@@ -117,6 +141,15 @@ pub(crate) fn test_exe(installed: &str, index: usize, name: &str) -> String {
         Err(_) if index / 2 == 0 => format!(r"{installed}\{name}"),
         Err(_) => format!("{var} not set"),
     }
+}
+
+/// Tests: the Gathering Storm GameCore of the 1.0.12.74 game, found from `CIV6_EXE_74_DIR` like the exes
+/// (or in the installed game when unset).
+#[cfg(test)]
+pub(crate) fn test_gamecore() -> String {
+    let jeu = std::env::var("CIV6_EXE_74_DIR").map(|d| format!(r"{d}\..\..\.."));
+    let jeu = jeu.unwrap_or_else(|_| r"C:\Program Files (x86)\Steam\steamapps\common\Sid Meier's Civilization VI".into());
+    format!(r"{jeu}\DLC\Expansion2\Binaries\Win64\GameCore_XP2_FinalRelease.dll")
 }
 
 pub(crate) fn log(msg: &str) {
@@ -189,6 +222,17 @@ pub unsafe extern "system" fn DllMain(module: win::HMODULE, reason: u32, _reserv
             // Après sync_notes : il redirige les deux mêmes appels, reparation_synchro s'enchaîne au sien.
             reparation_synchro::install();
             relecture_sur_place::install();
+            creation_sur_place::install();
+            // Après ces deux derniers : il redirige le même appel que reparation_synchro, et son refus passe
+            // par le détour de creation_sur_place.
+            loyaute::install();
+            ecouteurs_lua::install();
+            attente_ecouteurs::install();
+            // En dernier sur deux appels qu'il enchaîne. L'appel du gestionnaire de l'hôte passe
+            // ensuite par loyaute, reparation_synchro et sync_notes : ils ne voient qu'une table
+            // entière, reconstruite ou envoyée telle quelle. L'entrée de traitement du contrôle passe
+            // par reload_all, qui voit la ligne témoin d'une empreinte mais n'en lit que l'en-tête.
+            synchro_compacte::install();
             let exe_base = win::GetModuleHandleW(std::ptr::null()) as usize;
             assets::install(exe_base);
             ramasse_miettes::install(exe_base);
@@ -200,7 +244,13 @@ pub unsafe extern "system" fn DllMain(module: win::HMODULE, reason: u32, _reserv
             remap_leger::install(exe_base);
             #[cfg(feature = "diag")]
             zones::install();
+            // Après les modules du contrôle de synchro : leurs recherches lisent intactes les fonctions
+            // dont il détourne l'entrée (construction, lecture, traitement du contrôle).
+            index_synchro::install();
             debit_steam::install();
+            // En dernier : il redirige l'appel de la boucle des contrôles après tous les modules qui le
+            // redirigent aussi (sync_notes, reparation_synchro, loyaute…). Son détour est le premier appelé.
+            controles_perimes::install();
         }
     }
     1

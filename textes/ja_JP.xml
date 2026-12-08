@@ -290,6 +290,24 @@
 		<Row Tag="LOC_BGD_OPT_RELECTURE_FIDELE_AIDE" Language="ja_JP">
 			<Text>ホストが同期ずれしたデータを再送したとき、ゲームはホストが書いたとおりに正確に読み直します。ユニットの作戦やAIが追跡するブーストが二重にならず、世界会議の分析は値を保ち、AIの行動ツリーはリンクされたままで、すでにホストと同じデータには手を加えません（完全な再読み込みに至る同期ずれが減ります）。他のプレイヤーがこのバージョンでなくても機能します。</Text>
 		</Row>
+		<Row Tag="LOC_BGD_OPT_CREATION_SUR_PLACE_NOM" Language="ja_JP">
+			<Text>不足オブジェクトを再読み込みなしで修復</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_CREATION_SUR_PLACE_AIDE" Language="ja_JP">
+			<Text>ホストにあるオブジェクト（ユニット、編隊、都市、区域、交易路、モディファイア、AIの作戦、行動ツリー、契約）が自分のゲームにない場合、またはその逆の場合、ゲーム全体を再読み込みする代わりに、それらを作成または削除します。安全にできないときは、通常どおり再読み込みします。Gathering Stormのみ。ホストが対応するバージョンのBGEを使用している場合にのみ有効です。修復が保たれるのは、人間のプレイヤー全員がこのバージョンを使用している場合だけです。そうでない場合は、ゲームが再読み込みされるまで同じオブジェクトが何度も現れます。</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_CONTROLE_COMPACT_NOM" Language="ja_JP">
+			<Text>ターン終了時のコンパクトな同期チェック</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_CONTROLE_COMPACT_AIDE" Language="ja_JP">
+			<Text>各ターンの終わりに、同期チェックの表全体（大きなマップでは数百KB）ではなく、短いダイジェストをホストに送ります。違いがあるときは、異なる項目だけをやり取りします。同じバージョンのホストとのみ使われ、それ以外ではゲーム本来のチェックが送られます。</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_REPARATIONS_COMPRESSEES_NOM" Language="ja_JP">
+			<Text>圧縮された同期修復</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_REPARATIONS_COMPRESSEES_AIDE" Language="ja_JP">
+			<Text>ホストとして、同期ずれしたプレイヤーを修復するために送るデータを圧縮します。各修復は到着時に検証され、検証に通らないものは適用されず、代わりに完全な再同期が要求されます。同じバージョンのプレイヤーに対してのみ使われます。</Text>
+		</Row>
 		<Row Tag="LOC_BGD_OPT_UI_CHARGES_NOM" Language="ja_JP">
 			<Text>労働者の残り回数を旗に表示</Text>
 		</Row>
@@ -496,6 +514,9 @@
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_ARRIVEE" Language="ja_JP">
 			<Text>{1}: POL 修正が有効なのに、BetterGameExperience なし (または別のバージョン) で参加しました。このプレイヤーのゲームは同期がずれます。</Text>
+		</Row>
+		<Row Tag="LOC_BGD_CHAT_ARRIVEE_POL_COUPES" Language="ja_JP">
+			<Text>{1}: POL 修正が有効なのに、BetterGameExperience なしで参加しました。全員の POL 修正を無効にします。次のターン終了時に全員がホストのゲームを再読み込みします。</Text>
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_NFLM_ACTIF" Language="ja_JP">
 			<Text>No First/Last moves 有効。</Text>

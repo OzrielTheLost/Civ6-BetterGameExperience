@@ -3,7 +3,7 @@
 //! changent la simulation, ne s'activeront que si tous les humains de la partie annoncent exactement
 //! la même : l'augmenter à chaque version qui change la simulation ou l'échange du salon.
 
-pub const VERSION: &str = "0.15.0";
+pub const VERSION: &str = "0.16.0";
 
 /// Niveau de la protection des départs : un joueur qui part garde un emplacement humain
 /// (proxy/src/drop_slot.rs), l'hôte finit ses tours (startup_proxy/src/absent_turn.rs) et chaque

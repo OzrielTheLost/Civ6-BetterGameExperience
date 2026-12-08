@@ -267,8 +267,9 @@ piste « morceaux plus gros »
     `<version>-diag`, plus `-m<taille>` avec ce réglage (`salon::version_annoncee`) : ni la version
     publiée, ni un build réglé autrement ne comptent comme lui. La release annonce sa version
     seule, toutes ses machines envoient donc la même taille.
-  - **Retour à 1 166 octets** : correctifs POL coupés (salon), joueur non équipé, ou premier
-    paquet Steam, envoyé ou reçu, d'un pair hors de la liste. Un nouveau venu écrit avant que
+  - **Retour à 1 166 octets** : correctifs POL coupés (salon ou partie), joueur non équipé (y compris
+    un joueur revenu avec l'annonce d'avant son départ, donc sans BGE), ou premier paquet Steam,
+    envoyé ou reçu, d'un pair hors de la liste. Un nouveau venu écrit avant que
     l'hôte lui réponde. Un pair hors liste vu dans les 30 dernières secondes bloque aussi le
     passage aux gros morceaux. Le journal dit `debit steam : morceaux de … octets (raison)`.
   - **Injections à des adresses fixes, relevées sur 1.0.12.58 et 1.0.12.74** (table `EXES`, DX12 /
@@ -394,8 +395,9 @@ ne s'activent que si tous les humains ont BetterGameExperience à la même versi
   (`QueuePopup`).
 - **Qui s'annonce.** Seule une machine qui appliquera les correctifs POL. `Civ6Proxy_Version()` rend
   nil et la raison si le proxy de GameCore n'est pas installé, si `actif=off`, ou, une fois chargé,
-  s'il n'a pas posé ses correctifs POL (bit 16 de `RolloverProxyStatus`). Elle ne s'annonce pas, et
-  compte donc comme sans BetterGameExperience.
+  s'il n'a pas posé ses correctifs POL (bit 16 de `RolloverProxyStatus`), ou si un correctif POL de
+  ce proxy ne s'est pas posé (`salon::retirer_pol`). Elle ne s'annonce pas, et compte donc comme sans
+  BetterGameExperience.
 - **Les deux DLL à la même version.** La version annoncée est celle de `winmm.dll`, mais les
   correctifs POL sont ceux de `BGD_GameCore_XP2.dll` : après une installation partielle (une seule
   des deux mise à jour), le salon serait vert alors que les joueurs n'appliquent pas les mêmes
@@ -482,18 +484,50 @@ ne s'activent que si tous les humains ont BetterGameExperience à la même versi
   - le salon le met à 0 à chaque ouverture, puis à sa conclusion du verdict après chaque annonce ;
   - au chargement d'une partie qui n'est pas en réseau (solo, hotseat), `chargement.lua`, ajouté à
     la fin de `LoadScreen.lua`, le met à 1 : une seule machine, rien à désynchroniser ;
-  - en réseau, rien d'autre ne le change jusqu'au prochain salon.
+  - en réseau, rien d'autre ne le change jusqu'au prochain salon, sauf un verdict que l'hôte coupe
+    en partie (voir plus bas) : `chargement.lua` le met à 0 au rechargement de tout le monde qui suit.
 - **En cours de partie : reconnexions.** Un joueur qui rejoint ou se reconnecte repasse par le salon
   et tire un nouveau jeton, que l'hôte, en jeu, ne verrait pas. `partie.lua`, ajouté à la fin de
   `InGame.lua` (ou de son remplaçant, celui de MPH), le relaie : quand un humain connecté annonce la
   version et le jeton de l'hôte, celui-ci ajoute son jeton au verdict, sans en changer l'état. Le
-  nouveau venu conclut comme les autres. Si les correctifs POL sont actifs et qu'un humain se met
-  prêt sans s'être annoncé, l'hôte écrit en rouge : `BGE - Léo : arrivée sans BetterGameExperience (ou
-  d'une autre version) alors que les correctifs POL sont actifs. Sa partie va se désynchroniser.`
+  nouveau venu conclut comme les autres.
+- **En cours de partie : un joueur sans BGE, ou d'une autre version** ([coupure_pol](src/coupure_pol.rs),
+  `partie.lua`, `chargement.lua`). Si les correctifs POL sont actifs et qu'un humain se met prêt, ou
+  demande la partie de l'hôte, sans s'être annoncé (sans le proxy, ou d'une autre version), sa
+  machine calcule sans eux et sa partie se désynchroniserait à chaque tour. Pour un humain sans BGE,
+  l'hôte coupe alors les correctifs POL pour tous, au même point de la simulation sur chaque
+  machine : il met son verdict à 0, et celui de la protection des départs (une machine sans BGE ne
+  l'a pas), les diffuse, et recharge tout le monde au prochain contrôle de fin de tour qu'il traite
+  (`reload_all`). Chaque machine de cette version lit les verdicts coupés à l'écran de chargement et
+  coupe ses correctifs POL et sa protection des départs avant que la partie soit lue : toutes
+  repartent de la même copie, sans eux, comme le nouveau venu. Ils restent coupés jusqu'au prochain
+  salon, et le rechargement de tout le monde après une désynchronisation aussi (il ne tourne
+  qu'avec les correctifs POL). L'hôte écrit en rouge : `BGE - Léo : arrivée sans BetterGameExperience
+  alors que les correctifs POL sont actifs. Les correctifs POL se coupent pour tout le monde : tout
+  le monde recharge la partie de l'hôte à la prochaine fin de tour.` Sans rechargement de tout le
+  monde possible (`reload_all` coupé, hôte sous macOS), il prévient seulement, comme avant : `BGE -
+  Léo : arrivée sans BetterGameExperience (ou d'une autre version) alors que les correctifs POL sont
+  actifs. Sa partie va se désynchroniser.` De même pour un joueur d'une autre
+  version de BGE, et tant qu'un tel joueur est connecté : le rechargement de tout le monde de la
+  0.15.0 peut oublier la vérification de la partie chargée, que l'hôte attendrait jusqu'au départ de
+  ce joueur.
+  Un joueur qui revient sans BGE, sous le même compte, garde dans son emplacement l'annonce d'avant
+  son départ. Chaque machine note donc l'annonce d'un joueur qui part, et l'hôte la garde aussi dans
+  sa configuration (`BGD_PARTIS`), qui passe les chargements. Avec BGE, le joueur en tire une
+  nouvelle en ouvrant le salon, avant d'être prêt : une annonce encore identique à celle du départ
+  quand il demande la partie de l'hôte ne compte pas. L'hôte ne voit cette demande
+  (`MultiplayerSnapshotRequested`) que pour une copie après une désynchronisation, pas pour la copie
+  d'une arrivée : ce joueur n'est donc vu qu'à sa première désynchronisation qui demande une copie.
+  Dans l'emplacement d'un joueur parti, « prêt » ne compte pas (il peut être resté de ce joueur, et
+  un joueur équipé qui prend sa place n'a peut-être pas encore annoncé) : seule cette demande compte.
+  L'annonce d'avant le départ ne vaut pas non plus les gros morceaux réseau (voir
+  `morceaux_reseau`), qu'un jeu sans BGE ne sait pas recevoir.
 - **Le journal** : `salon : bloc chargé`, `salon : pas d'annonce : <raison>`,
   `salon : versions différentes : …` (une fois par raison),
   `pol : correctifs POL actifs|désactivés (<raison>)` à chaque changement de l'état,
-  `partie : verdict relayé : …`, `salon : annonce …, verdict …`,
+  `partie : verdict relayé : …`, `partie : verdict turned off: …`, `partie : players left: …`,
+  `partie : POL left on: …`, `POL off: …` (hôte), `load: POL fixes off (host verdict off)`,
+  `load: drop protection off (host verdict off)`, `salon : annonce …, verdict …`,
   `salon : message : …`, `salon : BGE Check : demande <jeton> à <n> joueur(s)`,
   `salon : BGE Check : réponse <version> (actif|inactif)`,
   `salon : lancement : correctifs POL actifs|désactivés` (la conclusion de
@@ -955,6 +989,49 @@ Only the machine with BGE is protected; the others notice nothing.
 - Not tried in a game yet: it needs a client that finishes loading after the host by less than the
   snapshot's transfer time (a late game, a slow link).
 
+## Fins de tour plus courtes : index des tables du contrôle
+
+[index_synchro](src/index_synchro.rs) (`index_synchro=on|verify|off`, `on` par défaut), hôte et
+clients, sans changer le protocole ni les tables du jeu. Pas un correctif POL. L'analyse est dans
+[analyses/passage_de_tour_reseau](../analyses/passage_de_tour_reseau/README.md), piste 5.
+
+- **Le constat.** Le contrôle de fin de tour range chaque archive dans une table de hachage dont le
+  seau vient des 32 bits bas de la clé. Presque toutes les clés finissent par `0045ffff` : dans une
+  partie de 43 000 archives, 41 700 tombent dans le même seau, et chaque recherche parcourt cette
+  chaîne. Image figée à chaque fin de tour : environ 12 s chez le client et 18 s chez l'hôte, avec ou
+  sans BGE.
+- **Ce qui est remplacé.** Les cinq parcours de chaîne qui coûtent, relevés en échantillonnant les
+  piles pendant le gel. Chacun appelle un relais qui cherche la clé dans un index clé → nœud :
+  - le client qui construit son contrôle : les deux parcours de sa recherche-insertion ;
+  - la lecture d'un contrôle reçu : le parcours avant chaque insertion ;
+  - l'hôte qui traite le contrôle : chaque archive du client parmi les siennes, puis chaque archive
+    de l'hôte parmi celles du client.
+- **Portée.** Un index ne vit que pendant la construction, la lecture ou le traitement du contrôle
+  (détour de leur entrée), sur le fil qui les exécute. Il est construit au premier usage d'une table
+  et jeté à la sortie. Hors de ces trois fonctions, le relais fait le parcours du jeu.
+- **Quand l'index sert.** Seulement s'il décrit encore la table, vérifié à chaque recherche :
+  - même tableau de seaux, même nombre de seaux et d'éléments ;
+  - pour les archives de l'hôte, aucune inscription ni désinscription comptée par `cache_synchro`
+    depuis. Sans ses relais (`cache_synchro=off`), ce parcours-là reste celui du jeu ;
+  - un nœud rendu doit porter la clé cherchée.
+
+  Une insertion du jeu juste après une recherche manquée est suivie : un élément de plus et la clé en
+  tête de son seau, même après un agrandissement du tableau (les nœuds ne bougent pas). Tout autre
+  changement reconstruit l'index depuis la table.
+- **`verify`.** Fait aussi le parcours du jeu, rend son résultat et note chaque écart. Une ligne par
+  portée utilisée, forme (nombres pour l'exemple) : `sync table index: host check: N lookup(s), N found,
+  0 insert(s) followed, 2 index build(s), 40 ms, verify: N walked, 0 differed`.
+- **Sites, sans table d'adresses.**
+  - Les quatre parcours sont trouvés par motif, un seul chacun.
+  - La construction est la seule fonction qui appelle la recherche-insertion (deux fois). La lecture
+    et le traitement sont les fonctions qui contiennent leurs parcours.
+  - Les premiers octets de ces trois fonctions doivent être ceux attendus : ils sont recopiés dans le
+    trampoline.
+  - Posé après les autres modules du contrôle, dont les recherches lisent ces fonctions intactes.
+- **Vérifié hors jeu sur 1.0.12.74** (DX12 et DX11) par `sites_in_known_exes`. En DX11 :
+  recherche-insertion `1407f1080`, lecture `14080afb0`, traitement `1407f53d0`, construction
+  `1407f7350` ; en DX12 : `1407f2280`, `14080c010`, `1407f65e0`, `1407f8560`.
+
 ## Désynchros réparées sur place, rechargements plus rapides (contribution d'OzrielTheLost)
 
 Correctifs de stabilité, sans réglage joueur (les clés ne sont lues que par les builds de
@@ -968,6 +1045,39 @@ diagnostic) :
   S'enchaîne au relais de `sync_notes`.
 - [maths_communes](src/maths_communes.rs), POL : l'UCRT calcule `exp`, `pow`… par la voie sans FMA3
   sur toutes les machines ; remis à sa valeur de départ quand POL se désactive.
+- [ecouteurs_lua](src/ecouteurs_lua.rs), POL, en partie réseau : les listes d'écouteurs d'un événement
+  `LuaEvents` (`LuaEvents.X`, et ceux faits par `LuaEvent()`) sont appelées dans l'ordre où elles ont
+  été créées. Chaque contexte Lua a sa liste dans une table de l'événement aux valeurs faibles ; le
+  jeu range une nouvelle liste à `#t + 1`, qui peut tomber dans le trou laissé par la liste d'un
+  contexte disparu, retirée par le ramasse-miettes à un moment propre à chaque machine, et parcourt la
+  table avec `next`, dans l'ordre de la table en mémoire : deux machines pouvaient appeler les listes
+  dans des ordres différents, et diverger si des écouteurs de deux contextes changent la partie au
+  même événement. Ici, une nouvelle liste va après le plus grand indice, et le parcours suit les
+  indices ; dans chaque liste, les écouteurs gardent l'ordre du jeu. Les `Events.X` du moteur et les
+  `GameEvents` ne passent pas par là. Une table qui a une autre clé qu'un entier positif garde le
+  chemin d'origine, comme tout en solo, en hotseat, en PlayByCloud et hors POL. Une machine où il ne
+  se pose pas n'annonce pas les correctifs POL (`salon::retirer_pol`). Journal : `Lua listeners: ...`.
+- [attente_ecouteurs](src/attente_ecouteurs.rs), POL, en partie réseau : les écouteurs Lua de
+  `CityProductionChanged`, `ImprovementAddedToMap` et `PlayerTurnDeactivated` tournent juste après le
+  message de GameCore qui a lancé leur événement. Le jeu range ces événements dans une file que le
+  fil de l'application ne vide que si aucune tâche de GameCore n'est en cours ; selon la vitesse de
+  chaque machine, une tâche exécutait plus ou moins de messages avant ce creux, et un tirage aléatoire
+  d'un script de gameplay tombait entre des tirages de la partie différents d'une machine à l'autre.
+  Ici, l'événement est compté rangé, puis distribué une fois ses écouteurs revenus. Tant qu'un
+  événement attend, l'export `BgdEvenementsEnAttente` fait arrêter au proxy de GameCore
+  (`messages_retenus`) de vider sa file, et l'application ne lance pas de nouvelle tâche de GameCore
+  (la condition qui saute ce lancement est redirigée) : elle vide sa file au creux suivant. Chaque
+  événement suivi coûte ainsi à GameCore le reste de l'image (17 à 27 ms en moyenne, plus sur une
+  machine lente), et les tours d'IA riches en tels événements s'allongent. Derrière une animation
+  d'unité ou une fenêtre qui retient la file des événements, GameCore attend jusqu'à 2 s ; ensuite,
+  plus rien n'est retenu jusqu'à la distribution suivante, et ces événements-là tournent au moment
+  d'origine sur cette machine (la divergence d'origine peut revenir). Leurs distributions tardives
+  comptent alors pour des événements plus récents, dont la retenue peut finir trop tôt tant que ce
+  retard n'est pas résorbé ; un appel direct du relais d'un événement peut aussi finir une retenue en
+  cours. Les comptes repartent de zéro au début de chaque chargement (export
+  `BgdEvenementsNouvellePartie`, appelé par le proxy de GameCore à chaque `DllCreateGameContext`),
+  et rien n'est retenu avant la première distribution vue. Une machine où il ne se pose pas n'annonce pas les correctifs POL
+  (`salon::retirer_pol`). Windows seulement. Journal : `event wait: ...`.
 - [relecture_sur_place](src/relecture_sur_place.rs), client seulement, avec un réglage
   (`relecture_fidele`, options avancées, section Performances, comme `relecture` dans le proxy de GameCore ; pas POL) :
   quand l'hôte renvoie en données de création une archive que le client a déjà, le client ne relit
@@ -975,6 +1085,63 @@ diagnostic) :
   puis lance leurs DeltaDesyncCallbacks. Le chemin sur place d'origine relisait tout et n'en lançait
   aucune : relire une variable déjà égale changeait ensuite les décisions de l'IA, et un arbre de
   comportement y restait sans liens.
+- [creation_sur_place](src/creation_sur_place.rs), client seulement, avec un réglage
+  (`creation_sur_place`, options avancées, section Performances ; pas POL), si l'hôte a le même
+  niveau (`synchro_commune`) : quand une archive n'existe que d'un côté, le client d'origine
+  demande un rechargement complet. Le client crée l'objet avec les données de création de l'hôte, ou
+  retire celui que l'hôte n'a pas, puis laisse le jeu appliquer les deltas. Types : unités,
+  formations, villes avec leur IA de production et leur loyauté, quartiers, tronçons de routes
+  commerciales, contrats, opérations et arbres de comportement de l'IA, modificateurs. Une ville prise
+  chez l'hôte est retirée à l'ancien propriétaire puis créée chez le nouveau, comme le fait le jeu.
+  Tout ou rien : un autre type, plus de 64 objets (256 modificateurs), une GameCore non reconnue ou
+  une étape qui échoue laissent le rechargement d'origine, comme un même objet réparé trois fois de
+  suite, des objets d'un seul côté à plus de 7 des 10 derniers contrôles (la partie du client ne
+  revient pas à celle de l'hôte), ou cinq contrôles de suite qui ont encore des objets d'un seul côté
+  après une réparation sur place (elle ne tient pas) ; ces comptes repartent de zéro à chaque partie
+  chargée. Des deltas seuls après une réparation sont laissés aux deltas, comme le jeu le fait pour
+  ses propres boucles, sans recharger, et des modificateurs refaits seuls ne comptent pas. Chez
+  l'hôte, le contrôle d'un client qui a le niveau et des objets d'un seul côté ne compte pas dans le
+  volume de `resynchro_volume` : cette réparation est grosse par nature (données de création,
+  modificateurs refaits, deltas de l'IA qui suivent), et ce module juge si elle tient. Si une
+  étape échoue après d'autres, le client fait demander le rechargement par le jeu, à la place de son
+  accusé de réception du contrôle, comme le jeu d'origine : l'hôte, qui l'attend encore, recharge
+  alors tout le monde avant le tour suivant. Une demande faite après l'accusé ne rechargeait que ce
+  client, pendant que l'hôte lançait le tour suivant, dont le client pouvait perdre le début et
+  rester bloqué. Les modificateurs ont leurs numéros d'un compteur commun, qu'un objet d'un seul côté
+  décale : à un client qui a ce niveau, l'hôte envoie en données de création ceux qui diffèrent
+  (`reparation_synchro`), et le client les refait.
+  Les tronçons aussi ont un compteur, hors de toute archive : il suit un tronçon créé, et recule quand
+  les derniers créés sont retirés. Une unité créée dans une formation que les deux ont y est reliée,
+  comme à la création de la formation. Un contrat de l'hôte qui prend le numéro d'un contrat en trop
+  reçoit aussi les poignées des IA restées sur celui-ci, que les deltas ne relisent pas (leur archive
+  ne garde que le joueur et le numéro, les mêmes des deux côtés). Journal : `in-place creation: ...`.
+  Le code est réparti comme les objets qu'il touche : [règles](src/creation_sur_place_regle.rs) (types,
+  clés, ordre, suivi des contrôles), [pièces de GameCore](src/creation_sur_place_pieces.rs),
+  [créations et retraits](src/creation_sur_place_chantier.rs), [contrats](src/creation_sur_place_contrats.rs) ;
+  [archives](src/archives.rs) lit les archives et le gestionnaire de synchro, pour lui et `loyaute`.
+- [loyaute](src/loyaute.rs), hôte et client (pas POL) : la loyauté d'une ville est une archive à
+  laquelle le jeu ne donne jamais de clé, donc jamais comparée : un écart restait jusqu'au
+  rechargement complet suivant. Elle reçoit la clé de sa ville avec le type 43 ; le client la déclare,
+  et l'hôte compare ce que le client déclare. À un client qui la déclare, l'hôte envoie aussi celle des
+  villes qu'il n'a pas, que `creation_sur_place` lit dans la ville créée. Le sens du changement (en
+  hausse, en baisse) et les tours restants, que le jeu ne met pas dans l'archive et que l'IA lit,
+  deviennent deux variables de plus : après une réparation, le client a ceux de l'hôte. Un écart est réparé sans le message de
+  `sync_notes`, et ne compte pas dans les archives de `resynchro_volume`. `loyaute_synchro=off` dans
+  `rollover_proxy.cfg` : cette machine n'annonce plus de niveau de synchro (ci-dessous). Journal :
+  `loyalty check: ...`.
+- [synchro_commune](src/synchro_commune.rs) : `creation_sur_place` et `loyaute` n'agissent chez un client
+  que si l'hôte a une version de BGE qui les prend en charge. Les autres joueurs ne comptent pas pour
+  cela : le contrôle compare un client à l'hôte, jamais deux clients, et rien n'est envoyé aux autres.
+  Ils comptent pour qu'une réparation tienne : les objets suivants du client ne prennent les places et
+  les numéros de ceux de l'hôte qu'avec les correctifs POL `places_libres` et `numeros_serie` (proxy
+  GameCore), actifs seulement si tous les joueurs humains ont cette version. Sinon, des objets d'un
+  seul côté reviennent aux contrôles suivants, chaque réparation renvoie ses données de création (hors
+  du volume de `resynchro_volume`), et les règles d'abandon de `creation_sur_place` finissent par
+  laisser le rechargement d'origine. Chaque
+  machine annonce son niveau dans le salon (`BGD_SYNCHRO = "<niveau>#<jeton personnel>"`) ; en partie,
+  le `partie.lua` du client relit celle de l'hôte à chaque arrivée, migration et tour. Le réglage de
+  l'hôte ne compte pas : `creation_sur_place=off` n'agit que chez le client qui l'a. Journal :
+  `sync level: ...`.
 
 Rechargements (options avancées, section Performances) :
 
@@ -999,19 +1166,21 @@ vérifiés que par les tests sur l'exe.
 
 [resynchro_volume](src/resynchro_volume.rs), **hôte seulement**. À un contrôle de synchro de fin de
 tour, si l'hôte envoie à un joueur au moins `resynchro_volume_ko` Ko de deltas (500 par défaut) ou
-répare au moins `resynchro_volume_archives` archives (30 par défaut), il recharge tout le monde par
-le chemin de `reload_all`, dès ce contrôle. Un joueur sain reçoit 3 à 16 Ko et au plus une dizaine
-d'archives. Le joueur revenu en plein tour de BGE-2890AC recevait 5,5 à 5,9 Mo sur 74 à 83 archives à
+répare au moins `resynchro_volume_archives` archives (30 par défaut), et de nouveau au contrôle suivant
+du même joueur, il recharge tout le monde par le chemin de `reload_all`. Une grosse réparation qui a
+marché est suivie d'un petit contrôle : personne ne recharge. Un joueur sain reçoit 3 à 16 Ko et au
+plus une dizaine d'archives. Le joueur revenu en plein tour de BGE-2890AC recevait 5,5 à 5,9 Mo sur 74 à 83 archives à
 chaque tour, pendant 30 tours ([analyses/passage_de_tour_reseau](../analyses/passage_de_tour_reseau/README.md),
 piste 2).
 
 - **Mesure** : `sync_notes` compte chaque archive ajoutée à la réparation, et lit la taille de son
   delta dans le sérialiseur du gestionnaire, juste après sa copie (`[vtable+0x10]`, l'appel que le
   jeu fait lui-même ; vérifié dans les quatre exe).
-- **Garde-fou** : au plus un rechargement par ce chemin tous les 10 tours. Un nouveau dépassement
-  pendant ces 10 tours, contrôle de la partie rechargée compris, ne recharge rien : c'est annoncé
-  une fois dans le chat, avec le tour de reprise. Si le chargement recréait lui-même l'écart, on ne
-  recharge donc pas en boucle. Un rechargement déjà en cours n'est ni compté ni gêné.
+- **Garde-fou** : au plus un rechargement par ce chemin tous les 10 tours. Deux nouveaux
+  dépassements de suite pendant ces 10 tours ne rechargent rien : c'est annoncé une fois dans le
+  chat, avec le tour de reprise. Le compte repart de zéro au chargement : le premier gros contrôle de
+  la partie rechargée n'est qu'un premier dépassement. Si le chargement recréait lui-même l'écart, on
+  ne recharge donc pas en boucle. Un rechargement déjà en cours n'est ni compté ni gêné.
 - **Pas au tour d'un départ** (BGE-9AAB65) : si un joueur est parti pendant ce tour, ni ce chemin
   ni celui des objets d'un seul côté ne recharge tout le monde ; le jeu répare, ou recharge le seul
   joueur concerné. Chaque machine applique un départ quand elle le voit, pas à un point commun de
@@ -1028,9 +1197,87 @@ piste 2).
 - **Réglages**, dans `rollover_proxy.cfg` seulement (pas d'onglet) : `resynchro_volume=on|off`,
   `resynchro_volume_ko`, `resynchro_volume_archives`, lus à chaque contrôle.
 - **Journal** : `resync volume: player N: A archive(s), K KB repaired at turn T: the host reloads
-  everyone`, puis `… again … no automatic reload before turn T` ou `(paused)`.
+  everyone only if the next check is also over the limit`, puis `… the host reloads everyone`, puis
+  `… again … no automatic reload before turn T` ou `(paused)`.
 
-Pas encore essayé en partie : le seuil n'a été vérifié que sur les chiffres des rapports.
+Essayé en partie : avec un seuil d'une archive, rechargement au deuxième contrôle de suite ; avec le seuil
+par défaut, une réparation de 58 archives et 706 Ko suivie de petits contrôles ne recharge personne. Le
+seuil lui-même n'a été vérifié que sur les chiffres des rapports.
+
+## Contrôle de synchro compact et réparations compressées
+
+[synchro_compacte](src/synchro_compacte.rs) (`controle_compact=on|off` et
+`reparations_compressees=on|off`, `on` par défaut), seulement entre machines qui annoncent la même
+version de BGE et le même protocole de ces trames, en partie réseau, correctifs POL actifs. Les
+règles indépendantes de l'exe (SHA-256, trames, esquisse, reconstruction) sont dans
+[synchro_compacte_regle](src/synchro_compacte_regle.rs).
+
+- **Le constat.** À chaque fin de tour, chaque client envoie à l'hôte sa table de contrôle, une
+  ligne par archive : 30 Ko sur une petite carte à deux joueurs, 230 Ko par client (médiane) en fin
+  de partie à six joueurs, où l'hôte reçoit plus d'un Mo par tour. Presque toujours, tout concorde.
+- **Contrôle compact (client → hôte).** Le client envoie une empreinte : 57 octets à la place de la
+  table, 86 octets pour tout le message. Elle porte un identifiant, le nombre de lignes, le SHA-256
+  de ses paires (clé, hachage) triées, et en entier ses lignes de hachage 0, que l'hôte répare
+  toujours avec leurs variables. Il garde ses quatre dernières tables. L'hôte compare au moment où le
+  jeu comparerait (même état, même test : l'hôte a lui-même répondu à la ronde de synchro) :
+  - même empreinte que ses propres paires : la table du client est reconstruite et passée au
+    gestionnaire d'origine, qui répond comme toujours ;
+  - empreinte différente : l'hôte demande une esquisse (blocs de 1152 octets : 4, 8 puis 16),
+    en tire les clés qui diffèrent, demande ces lignes seulement, reconstruit la table et vérifie
+    son empreinte ;
+  - tout échec (esquisse qui ne se décode pas, empreinte fausse, trame illisible, identifiant
+    inconnu, table reconstruite refusée par la lecture du jeu, 10 s sans réponse) : le contrôle
+    sort de la file et l'hôte demande la table entière, au format d'origine. Pour un contrôle qu'il
+    ne garde plus, ou une demande sans identifiant, le client renvoie sa dernière table, celle d'un
+    contrôle plus récent : rare, mais l'hôte peut alors comparer deux fois le même état, et
+    `reparation_synchro` y voir deux écarts de suite. `resynchro_volume`, lui, ne le compte qu'une
+    fois : l'hôte garde l'empreinte de la dernière table comparée de chaque joueur, et `sync_notes`
+    ne lui passe pas une table qui a la même (sinon une grosse réparation y serait deux dépassements
+    de suite, et tout le monde rechargerait sans attendre le contrôle suivant).
+- **La file.** Pendant l'échange, le contrôle attend dans la file du gestionnaire. Le jeu ne la
+  reparcourt qu'à l'arrivée d'un contrôle : quand la table est prête, ou l'échange abandonné, ce
+  module reprend lui-même le parcours, depuis le traitement de la réponse.
+- **Jamais d'attente sans fin.** Un client à qui l'on demande l'esquisse ou les lignes d'un contrôle
+  qu'il ne garde plus le dit à l'hôte (trame « not kept »), qui abandonne l'échange. Pour une réponse
+  qui n'arrive pas du tout, l'hôte arme pendant l'échange un minuteur Windows (`SetTimer`, chaque
+  seconde) sur le thread qui traite les contrôles, le seul où il se déclenche : passé 10 s, il
+  reprend le parcours, le contrôle sort de la file et l'hôte demande la table entière. Ce contrôle
+  n'est comparé que si elle arrive ; un client qui ne garde plus aucune table (rechargé entre-temps)
+  répond « not kept », et il est abandonné. Le minuteur s'arrête quand plus aucun échange n'attend.
+  Une réponse arrivée plus tard est ignorée.
+- **Réparations compressées (hôte → client).** Les cinq parties d'un `NetSyncSnapshot` sont
+  compressées (deflate, avec leur taille et leur SHA-256) ; l'en-tête et les deux octets de fin
+  restent ceux du jeu. Le client vérifie tout avant que rien n'atteigne le gestionnaire : un message
+  qui échoue n'est pas appliqué et le client demande l'instantané complet. Une réparation de moins
+  de 512 octets, ou que deflate ne réduit pas, part telle quelle.
+- **Avec qui.** Dans le salon, une machine dont les détours sont en place annonce le protocole de
+  ces trames avec son jeton (`BGD_SYNCHRO_COMPACTE` = `1#<jeton>`, salon.lua), à part de sa
+  version : un build de la même version sans ce module, un exe où les sites ne sont pas trouvés, un
+  Mac n'en annoncent pas, et gardent les correctifs POL avec les autres. `partie.lua` passe
+  (`Civ6Proxy_SynchroCompacte`) les joueurs connectés qui annoncent la version de cette machine sous
+  leur propre identité et son protocole avec leur jeton. Un client n'envoie d'empreinte qu'à un hôte
+  de cette liste, l'hôte ne compresse que pour un client de cette liste ; la lecture reconnaît
+  toujours les deux formes.
+- **Ordre.** Posé en dernier sur les deux appels qu'il enchaîne. L'appel du gestionnaire de l'hôte
+  passe ensuite par `loyaute`, `reparation_synchro` et `sync_notes`, qui ne voient qu'une table
+  entière (reconstruite, ou envoyée telle quelle). L'entrée de traitement du contrôle passe par
+  `reload_all`, qui voit la ligne témoin d'une empreinte mais n'en lit que l'en-tête. Un module posé
+  plus tard sur l'un de ces appels est appelé avant lui : il voit la ligne témoin, et ne doit lire
+  que l'en-tête du contrôle.
+- **Mesuré** sur une petite carte à deux joueurs, 12 tours dont 8 avec un écart d'IA chez le
+  client : contrôles du client 414 Ko → 14 Ko (esquisses et lignes comprises), réparations 444 Ko →
+  41 Ko, même issue de synchro qu'avec les deux réglages coupés.
+- **Sites, sans table d'adresses**, vérifiés à l'installation et par `sites_dans_les_exes`. En DX12
+  .74 : table du contrôle `14104ead0`, table de l'instantané `141050d70`, gestionnaire de l'hôte
+  `1407f65e0`, parcours de la file `1407f9cd0` ; en DX11 .74 : `14103f590`, `141041830`,
+  `1407f53d0`, `1407f8ac0`.
+- **Journal** : `compact sync: check … sent as a digest to host H: N rows, 57 bytes instead of B`,
+  `… same digest (N rows), table rebuilt`, `… digest differs …, sketch requested`, `… K sketch
+  block(s) decoded …`, `… rebuilt table handed to the game's comparison`, `compact sync: repair to
+  player P compressed, C bytes instead of B`, `… check no longer kept by the client`, `… no answer
+  for 10 s, full table requested`, `… rebuilt table not taken by the game's reader, full table
+  requested`. Le nombre d'octets d'une empreinte est celui de la table (57), sans les 29 octets
+  d'en-tête du message.
 
 ## Contrôles de synchro plus rapides : cache des hachages de l'hôte
 
@@ -1074,6 +1321,52 @@ piste 1.
   appel du hachage `1407f6cd2`, hachage `140dca1b0`, gestionnaire `1407f65e0` (celui de
   `sync_notes`), table `14104ead0` ; en DX11 .74 : `1407f5ac2`, `140dbc070`, `1407f53d0`,
   `14103f590`.
+
+## Contrôles de synchro d'une partie quittée
+
+[controles_perimes](src/controles_perimes.rs) (`controles_perimes=on|off`, `on` par défaut, dans
+`rollover_proxy.cfg` seulement), **hôte seulement**, Windows seulement.
+
+- **Le bug.** L'hôte range les contrôles de fin de tour reçus des clients dans une file du
+  gestionnaire des contrôles, qui vit du lancement à la fermeture du jeu. Un contrôle d'un tour que
+  l'hôte n'a pas encore atteint y reste. Rien ne vide cette file quand on quitte la partie : un
+  joueur qui quitte une partie qu'il hébergeait, puis en héberge une autre sans relancer le jeu,
+  compare ces vieux contrôles aux archives de la nouvelle partie. Il en sort des écarts imaginaires,
+  des réparations envoyées au joueur qui a ce numéro dans la nouvelle partie, et parfois des objets
+  « d'un seul côté » qui font recharger tout le monde.
+- **Le correctif.** Au départ de la partie (la fonction qui écrit « Network manager leaving game. »
+  dans `net_message_debug.log`), le module relève l'empreinte de chaque contrôle encore en file. Un
+  contrôle relevé qui arrive ensuite au gestionnaire de l'hôte est rendu « traité » sans être
+  comparé : le jeu le retire de la file comme un contrôle traité. Chaque empreinte ne sert qu'une
+  fois, et le premier contrôle qui n'est pas relevé vide la liste.
+- **L'empreinte** : les champs d'en-tête du message que le jeu recopie quand il décale la file
+  (joueur, contrôle de test…) et le nombre d'archives. Pas l'adresse de ses données : en décalant la
+  file, le jeu recopie chaque contrôle dans la case d'avant, qui garde son propre stockage. La file
+  est parcourue dans l'ordre d'arrivée : les contrôles relevés passent avant ceux de la partie
+  suivante, et un contrôle neuf identique n'est pas pris pour l'un d'eux.
+- **Départ depuis un autre fil.** `Network.LeaveGame` appelé depuis le Lua de l'interface en partie
+  (le jeu ne le fait que depuis le menu principal, mais un mod peut le faire) relève la file pendant
+  que le jeu peut la décaler. Une empreinte mal lue : ce contrôle et les suivants sont comparés,
+  comme sans ce module. Un contrôle relevé deux fois : l'empreinte en trop attend le premier
+  contrôle de la partie suivante, qui vide la liste ; au pire, s'il lui est identique, ce contrôle
+  est rendu « traité » sans être comparé.
+- **Sites, sans table d'adresses**, vérifiés à l'installation et par `sites_in_known_exes` :
+  - le départ, par sa chaîne et le motif exact de son début (son appel à `__chkstk` est refait dans
+    le trampoline) ;
+  - le pointeur global du gestionnaire, écrit par sa fonction de création (0xc8 octets,
+    `FGameSyncManager.h`) ;
+  - l'appel du gestionnaire de l'hôte dans la boucle de la file, par le motif de
+    `reparation_synchro`, suivi de la lecture du nombre d'entrées et de leur taille (0x68).
+  - En DX12 .74 : départ `1402849f0`, global `142392ee8`, appel `1407f9d26` ; en DX11 .74 :
+    `1402831a0`, `14235b868`, `1407f8b16`.
+- **Ordre.** L'appel de la boucle est redirigé après tous les autres modules qui le redirigent
+  (`sync_notes`, `reparation_synchro`, `loyaute`…) : ce détour est appelé le premier, et un
+  contrôle périmé n'atteint aucun d'eux.
+- **Journal** : au départ, s'il reste des contrôles en file, `stale sync checks: leaving the game
+  with N client check(s) still queued…` ; puis, pour chacun, `stale sync checks: player P's check
+  from a game left earlier answered as handled, not compared (K left)` ; si un contrôle non relevé
+  arrive alors que la liste n'est pas vide, `stale sync checks: player P's check was not noted when
+  the game was left; the N noted check(s) that never came up are dropped`.
 
 ## Compiler, tester, installer
 

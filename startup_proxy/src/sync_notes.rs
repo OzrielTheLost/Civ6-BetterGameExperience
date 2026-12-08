@@ -7,7 +7,9 @@
 //! missing on the host (delete list) or on the client (create entry). AI caches, visibility and
 //! modifiers are repaired silently by the game every few turns: they are not counted as major. Test
 //! checks are left alone. Every repaired archive, and the size of its delta, also count in the
-//! check's volume, handed to `resynchro_volume` once the check is handled.
+//! check's volume, handed to `resynchro_volume` once the check is handled. A check with objects on one
+//! side for a client with the sync level hands none: that client builds them in place
+//! (`creation_sur_place`), which follows that repair itself.
 //!
 //! Setting `sync_notes=off` in `rollover_proxy.cfg` installs nothing. Addresses of both exes of
 //! 2026-11-05, checked at startup.
@@ -132,6 +134,9 @@ const MSG_TEST: usize = 0x38;
 /// The archive: begin and end of its type name.
 const ARCHIVE_NAME: usize = 0x60;
 const ARCHIVE_NAME_END: usize = 0x68;
+/// City loyalty: a small archive per city, not counted in the check's repaired archives (one wrong
+/// input can make it differ in every city of an empire), only in its bytes.
+const LOYALTY: &str = "City::CulturalIdentity";
 /// Notes kept while `partie.lua` does not read them.
 const MAX_NOTES: usize = 64;
 
@@ -141,9 +146,14 @@ fn enabled(cfg: &str) -> bool {
 }
 
 /// What a differing archive is called in the chat, or `None` for those the game repairs silently
-/// all the time (AI caches, visibility, modifiers).
+/// all the time (AI caches, visibility, modifiers) and for city loyalty, which the game itself never
+/// compares (`loyaute`).
 pub fn category(type_name: &str) -> Option<&'static str> {
-    if type_name.starts_with("AI::") || type_name.starts_with("Visibility") || type_name.starts_with("DynamicModifier") {
+    if type_name.starts_with("AI::")
+        || type_name.starts_with("Visibility")
+        || type_name.starts_with("DynamicModifier")
+        || type_name == LOYALTY
+    {
         return None;
     }
     Some(match type_name {
@@ -159,6 +169,8 @@ pub fn category(type_name: &str) -> Option<&'static str> {
 /// The check being handled.
 struct Check {
     player: i32,
+    /// The client has the sync level: it builds its objects on one side in place (`creation_sur_place`).
+    in_place: bool,
     major: u32,
     categories: Vec<&'static str>,
     /// Objects the host has and the client not, and the other way round.
@@ -180,13 +192,20 @@ struct Notes {
 
 impl Notes {
     fn begin(&mut self, player: i32) {
-        self.current = Some(Check { player, major: 0, categories: Vec::new(), missing: 0, extra: 0, archives: 0, bytes: 0 });
+        self.current = Some(Check { player, in_place: false, major: 0, categories: Vec::new(), missing: 0, extra: 0, archives: 0, bytes: 0 });
+    }
+
+    /// The client builds its objects on one side in place (it has the sync level, `loyaute`).
+    fn builds_in_place(&mut self) {
+        if let Some(c) = self.current.as_mut() {
+            c.in_place = true;
+        }
     }
 
     /// One archive's delta added to the repair.
-    fn repaired(&mut self, bytes: u64) {
+    fn repaired(&mut self, type_name: Option<&str>, bytes: u64) {
         let Some(c) = self.current.as_mut() else { return };
-        c.archives += 1;
+        c.archives += u32::from(type_name != Some(LOYALTY));
         c.bytes += bytes;
     }
 
@@ -217,7 +236,9 @@ impl Notes {
         if !handled {
             return None;
         }
-        let volume = Some((c.player, c.archives, c.bytes));
+        // Objects built in place make a big repair by nature (their creation data, the modifiers built
+        // again, the AI deltas that come with them), and `creation_sur_place` judges whether it holds.
+        let volume = if c.in_place && c.missing + c.extra > 0 { Some((c.player, 0, 0)) } else { Some((c.player, c.archives, c.bytes)) };
         if c.major == 0 && c.missing == 0 && c.extra == 0 {
             self.streaks.remove(&c.player);
             return volume;
@@ -260,9 +281,28 @@ fn with_notes<R>(f: impl FnOnce(&mut Notes) -> R) -> R {
     f(guard.get_or_insert_with(Notes::default))
 }
 
+/// An archive sent as creation data outside the handler's own calls (a modifier the client builds
+/// again, `reparation_synchro`): counted like a repaired one.
+pub fn rebuilt(type_name: &str, bytes: u64) {
+    with_notes(|n| {
+        n.differs(type_name);
+        n.repaired(Some(type_name), bytes);
+    });
+}
+
+/// Bytes a serializer holds.
+pub unsafe fn written(serializer: usize) -> u64 {
+    if serializer == 0 {
+        return 0;
+    }
+    let size: unsafe extern "system" fn(usize) -> u64 = std::mem::transmute(rd::<usize>(rd::<usize>(serializer) + SERIALIZER_SIZE));
+    u64::from(size(serializer) as u32)
+}
+
 /// A new game (the in-game interface loads).
 pub fn new_game() {
     *NOTES.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    crate::resynchro_volume::nouvelle_partie();
 }
 
 /// `Civ6Proxy_SyncNotes()` → the notes since the last call, separated by ";" (empty when none).
@@ -297,11 +337,27 @@ unsafe extern "system" fn on_check(sync: usize, message: usize) -> u64 {
     if rd::<u8>(message + MSG_TEST) != 0 {
         return original(sync, message);
     }
-    with_notes(|n| n.begin(rd::<i32>(message + MSG_PLAYER)));
+    // `loyaute` notes the client's level before this call and forgets it after.
+    let in_place = crate::loyaute::client_au_niveau();
+    with_notes(|n| {
+        n.begin(rd::<i32>(message + MSG_PLAYER));
+        if in_place {
+            n.builds_in_place();
+        }
+    });
     let result = original(sync, message);
     // Outside the notes' lock: a reload of everyone may start from here.
     if let Some((player, archives, bytes)) = with_notes(|n| n.end(result as u8 != 0)) {
-        crate::resynchro_volume::apres_controle(player, archives, bytes);
+        // A compact sync fallback can hand the host the state it has just compared a second time: one
+        // state, one count, or `resynchro_volume` would see two checks in a row over its limits.
+        if crate::synchro_compacte::table_deja_comparee() {
+            if archives > 0 {
+                log(&format!("resync volume: player {player}: same table as the last one compared, not counted again ({archives} archive(s), {} KB)", bytes / 1024));
+            }
+        } else {
+            crate::resynchro_volume::apres_controle(player, archives, bytes);
+        }
+        crate::coupure_pol::apres_controle(player);
     }
     result
 }
@@ -309,17 +365,13 @@ unsafe extern "system" fn on_check(sync: usize, message: usize) -> u64 {
 /// Replaces the handler's call that adds one differing archive to the repair.
 unsafe extern "system" fn on_repair(sync: usize, repair: usize, serializer: usize, entry: usize, key: u64, archive: usize) {
     let original: AddRepair = std::mem::transmute(ADD_REPAIR.load(Ordering::Relaxed));
-    if let Some(name) = type_name(archive) {
-        with_notes(|n| n.differs(&name));
+    let name = type_name(archive);
+    if let Some(name) = &name {
+        with_notes(|n| n.differs(name));
     }
     original(sync, repair, serializer, entry, key, archive);
-    let bytes = if serializer == 0 {
-        0
-    } else {
-        let size: unsafe extern "system" fn(usize) -> u64 = std::mem::transmute(rd::<usize>(rd::<usize>(serializer) + SERIALIZER_SIZE));
-        u64::from(size(serializer) as u32)
-    };
-    with_notes(|n| n.repaired(bytes));
+    let bytes = written(serializer);
+    with_notes(|n| n.repaired(name.as_deref(), bytes));
 }
 
 /// Replaces the handler's insert into its delete list: the client has an object the host has not.
@@ -526,17 +578,40 @@ mod tests {
         let mut n = Notes::default();
         n.begin(6);
         n.differs("AI::CityBuild");
-        n.repaired(70_000);
+        n.repaired(Some("Unit"), 70_000);
         n.differs("Unit");
-        n.repaired(1_000);
+        n.repaired(None, 1_000);
         assert_eq!(n.end(true), Some((6, 2, 71_000)));
         n.begin(6);
-        n.repaired(5);
+        n.repaired(Some("AI::Operation"), 5);
         assert_eq!(n.end(false), None);
         n.begin(2);
         assert_eq!(n.end(true), Some((2, 0, 0)), "a clean check still reports");
-        n.repaired(9);
+        n.repaired(Some("Unit"), 9);
         assert_eq!(n.end(true), None, "outside a check nothing is counted");
+    }
+
+    /// A client with the sync level builds its objects on one side in place: that check hands no
+    /// volume. Its checks with deltas only, and the checks of a client without the level, still do.
+    #[test]
+    fn objects_built_in_place_hand_no_volume() {
+        let mut n = Notes::default();
+        n.begin(1);
+        n.builds_in_place();
+        n.one_sided(true);
+        n.repaired(Some("Unit"), 700_000);
+        n.repaired(Some("AI::CityBuild"), 9_000);
+        assert_eq!(n.end(true), Some((1, 0, 0)));
+        n.begin(1);
+        n.builds_in_place();
+        n.repaired(Some("AI::CityBuild"), 600_000);
+        assert_eq!(n.end(true), Some((1, 1, 600_000)), "deltas only");
+        n.begin(2);
+        n.one_sided(false);
+        n.repaired(Some("Unit"), 9);
+        assert_eq!(n.end(true), Some((2, 1, 9)), "a client without the level");
+        n.builds_in_place();
+        assert_eq!(n.end(true), None, "outside a check nothing is noted");
     }
 
     #[test]

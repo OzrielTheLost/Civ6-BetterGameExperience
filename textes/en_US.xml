@@ -290,6 +290,24 @@
 		<Row Tag="LOC_BGD_OPT_RELECTURE_FIDELE_AIDE" Language="en_US">
 			<Text>When the host resends data that went out of sync, the game reads it back exactly as the host wrote it: unit operations and the boosts the AI tracks are no longer doubled, World Congress analyses keep their values, AI behavior trees stay linked, and data that already matches the host's is left untouched (fewer desyncs that end in a full reload). Works even if other players don't have this version.</Text>
 		</Row>
+		<Row Tag="LOC_BGD_OPT_CREATION_SUR_PLACE_NOM" Language="en_US">
+			<Text>Missing objects repaired without a reload</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_CREATION_SUR_PLACE_AIDE" Language="en_US">
+			<Text>When the host has objects (units, formations, cities, districts, trade routes, modifiers, AI operations, behavior trees and contracts) that your game lacks, or the other way round, your game creates or removes them instead of reloading the whole game. If it can't do it safely, the game reloads as usual. Gathering Storm only. Only active when the host has a BGE version that supports it. A repair only holds when every human player has this version; otherwise the same objects keep coming back until the game reloads.</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_CONTROLE_COMPACT_NOM" Language="en_US">
+			<Text>Compact end-of-turn sync check</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_CONTROLE_COMPACT_AIDE" Language="en_US">
+			<Text>At the end of each turn, sends the host a short digest of your sync check instead of the whole table, which runs to hundreds of KB on large maps. When something differs, only the differing entries are exchanged. Only with a host running this same version; otherwise the game's own check is sent.</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_REPARATIONS_COMPRESSEES_NOM" Language="en_US">
+			<Text>Compressed sync repairs</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_REPARATIONS_COMPRESSEES_AIDE" Language="en_US">
+			<Text>As host, compresses the data sent to repair a player who went out of sync. Each repair is checked on arrival: one that does not check out is not applied, and a full resync is requested instead. Only for players running this same version.</Text>
+		</Row>
 		<Row Tag="LOC_BGD_OPT_UI_CHARGES_NOM" Language="en_US">
 			<Text>Builder charges on their flag</Text>
 		</Row>
@@ -496,6 +514,9 @@
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_ARRIVEE" Language="en_US">
 			<Text>{1}: joined without BetterGameExperience (or with another version) while POL fixes are enabled. Their game will desync.</Text>
+		</Row>
+		<Row Tag="LOC_BGD_CHAT_ARRIVEE_POL_COUPES" Language="en_US">
+			<Text>{1}: joined without BetterGameExperience while POL fixes are enabled. POL fixes turn off for everyone: everyone reloads the host's game at the next turn end.</Text>
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_NFLM_ACTIF" Language="en_US">
 			<Text>No First/Last moves enabled.</Text>

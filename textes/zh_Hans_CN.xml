@@ -290,6 +290,24 @@
 		<Row Tag="LOC_BGD_OPT_RELECTURE_FIDELE_AIDE" Language="zh_Hans_CN">
 			<Text>当主机重新发送不同步的数据时，游戏会完全按照主机写入的内容重新读取：单位行动和 AI 追踪的加速不再重复，世界议会分析保留其数值，AI 行为树保持链接，已与主机一致的数据保持不变（减少以完全重新载入告终的不同步）。即使其他玩家没有此版本也有效。</Text>
 		</Row>
+		<Row Tag="LOC_BGD_OPT_CREATION_SUR_PLACE_NOM" Language="zh_Hans_CN">
+			<Text>缺失对象无需重新载入即可修复</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_CREATION_SUR_PLACE_AIDE" Language="zh_Hans_CN">
+			<Text>当主机拥有您的游戏中缺少的对象（单位、编队、城市、区域、商路、修改器、AI 行动、行为树和合约），或者相反时，您的游戏会直接创建或移除它们，而不是重新载入整局游戏。如果无法安全完成，则照常重新载入。仅限 Gathering Storm。仅当主机的 BGE 版本支持此功能时才会启用。只有当所有人类玩家都使用此版本时，修复才能持续；否则相同的对象会反复出现，直到游戏重新载入。</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_CONTROLE_COMPACT_NOM" Language="zh_Hans_CN">
+			<Text>回合结束时的精简同步检查</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_CONTROLE_COMPACT_AIDE" Language="zh_Hans_CN">
+			<Text>每回合结束时，向主机发送同步检查的简短摘要，而不是整张表（大地图上可达数百 KB）。有差异时，只交换不同的条目。仅在主机使用相同版本时使用；否则发送游戏原本的检查。</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_REPARATIONS_COMPRESSEES_NOM" Language="zh_Hans_CN">
+			<Text>压缩的同步修复</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_REPARATIONS_COMPRESSEES_AIDE" Language="zh_Hans_CN">
+			<Text>作为主机时，压缩为修复不同步玩家而发送的数据。每次修复在到达时都会校验：未通过校验的修复不会被应用，而是请求一次完全重新同步。仅用于使用相同版本的玩家。</Text>
+		</Row>
 		<Row Tag="LOC_BGD_OPT_UI_CHARGES_NOM" Language="zh_Hans_CN">
 			<Text>在旗帜上显示建造者次数</Text>
 		</Row>
@@ -496,6 +514,9 @@
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_ARRIVEE" Language="zh_Hans_CN">
 			<Text>{1}：在 POL 修正已启用时未安装 BetterGameExperience（或版本不同）加入。该玩家的游戏将会不同步。</Text>
+		</Row>
+		<Row Tag="LOC_BGD_CHAT_ARRIVEE_POL_COUPES" Language="zh_Hans_CN">
+			<Text>{1}：在 POL 修正已启用时未安装 BetterGameExperience 加入。所有人的 POL 修正将关闭：下一回合结束时，所有人重新加载主机的游戏。</Text>
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_NFLM_ACTIF" Language="zh_Hans_CN">
 			<Text>No First/Last moves 已启用。</Text>
