@@ -30,7 +30,7 @@ BEGIN
       VALUE "OriginalFilename", "BetterGameExperience.exe"
       VALUE "ProductName", "BetterGameExperience"
       VALUE "ProductVersion", VER_STR
-      VALUE "Comments", "https://github.com/Goaterino/Civ6-BetterGameExperience"
+      VALUE "Comments", "https://github.com/OzrielTheLost/Civ6-BetterGameExperience"
     END
   END
   BLOCK "VarFileInfo"
