@@ -51,6 +51,7 @@ mod rejoin;
 mod flush;
 mod sync_notes;
 mod coupure_pol;
+mod controles_perimes;
 mod remap;
 mod reload_all;
 mod resynchro_volume;
@@ -256,6 +257,9 @@ pub unsafe extern "system" fn DllMain(module: win::HMODULE, reason: u32, _reserv
             // dont il détourne l'entrée (construction, lecture, traitement du contrôle).
             index_synchro::install();
             debit_steam::install();
+            // En dernier : il redirige l'appel de la boucle des contrôles après tous les modules qui le
+            // redirigent aussi (sync_notes, reparation_synchro, loyaute…). Son détour est le premier appelé.
+            controles_perimes::install();
         }
     }
     1

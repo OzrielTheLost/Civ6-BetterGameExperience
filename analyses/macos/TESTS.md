@@ -137,6 +137,16 @@ Un correctif confirmé ainsi se pose sans le réglage une fois son bit dans `MAC
 plus `(macos_essai)`. `MAC_SANS_ESSAI = POL_BITS` fait de même pour tous les portages et retire
 l'interrupteur.
 
+Analyse des villes (`analyse_villes`, arm64 seulement) : au lancement, `analyse des villes
+(macos_essai) : boucle de la note des charges, 7 contrôles de réservation, quatre détours, fiche
+d'une autre ville ; …`. En réseau avec son bit, le journal du Mac doit avoir `analyse des villes :
+début de tour 1 : N villes relevées, …` au premier début de tour, puis `analyse des villes : 1 tâches
+ont lu un relevé ; …`, comme `city analysis: …` sur le PC. Le cas qui désynchronisait sous Windows :
+un bâtiment à `EFFECT_ADJUST_UNIT_BUILD_CHARGES` (les pyramides) ou à
+`EFFECT_ADJUST_VALID_FEATURES_DISTRICTS` (le canal de Panama d'un mod), dans une partie longue avec
+plusieurs villes par joueur : la colonne de ce bâtiment ne doit plus revenir à chaque tour dans les
+réparations de la synchro.
+
 Reste à confirmer, avec deux Mac puis avec un PC de la même version : partie complète avec POL actif, gros morceaux réseau, une désynchro
 provoquée (rechargement de tous, Mac client puis Mac hôte), un joueur qui part, le départ
 simultané à deux. Points les plus fragiles : la réécriture en ligne de la réception de

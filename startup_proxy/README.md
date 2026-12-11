@@ -1203,19 +1203,21 @@ vérifiés que par les tests sur l'exe.
 
 [resynchro_volume](src/resynchro_volume.rs), **hôte seulement**. À un contrôle de synchro de fin de
 tour, si l'hôte envoie à un joueur au moins `resynchro_volume_ko` Ko de deltas (500 par défaut) ou
-répare au moins `resynchro_volume_archives` archives (30 par défaut), il recharge tout le monde par
-le chemin de `reload_all`, dès ce contrôle. Un joueur sain reçoit 3 à 16 Ko et au plus une dizaine
-d'archives. Le joueur revenu en plein tour de BGE-2890AC recevait 5,5 à 5,9 Mo sur 74 à 83 archives à
+répare au moins `resynchro_volume_archives` archives (30 par défaut), et de nouveau au contrôle suivant
+du même joueur, il recharge tout le monde par le chemin de `reload_all`. Une grosse réparation qui a
+marché est suivie d'un petit contrôle : personne ne recharge. Un joueur sain reçoit 3 à 16 Ko et au
+plus une dizaine d'archives. Le joueur revenu en plein tour de BGE-2890AC recevait 5,5 à 5,9 Mo sur 74 à 83 archives à
 chaque tour, pendant 30 tours ([analyses/passage_de_tour_reseau](../analyses/passage_de_tour_reseau/README.md),
 piste 2).
 
 - **Mesure** : `sync_notes` compte chaque archive ajoutée à la réparation, et lit la taille de son
   delta dans le sérialiseur du gestionnaire, juste après sa copie (`[vtable+0x10]`, l'appel que le
   jeu fait lui-même ; vérifié dans les quatre exe).
-- **Garde-fou** : au plus un rechargement par ce chemin tous les 10 tours. Un nouveau dépassement
-  pendant ces 10 tours, contrôle de la partie rechargée compris, ne recharge rien : c'est annoncé
-  une fois dans le chat, avec le tour de reprise. Si le chargement recréait lui-même l'écart, on ne
-  recharge donc pas en boucle. Un rechargement déjà en cours n'est ni compté ni gêné.
+- **Garde-fou** : au plus un rechargement par ce chemin tous les 10 tours. Deux nouveaux
+  dépassements de suite pendant ces 10 tours ne rechargent rien : c'est annoncé une fois dans le
+  chat, avec le tour de reprise. Le compte repart de zéro au chargement : le premier gros contrôle de
+  la partie rechargée n'est qu'un premier dépassement. Si le chargement recréait lui-même l'écart, on
+  ne recharge donc pas en boucle. Un rechargement déjà en cours n'est ni compté ni gêné.
 - **Pas au tour d'un départ** (BGE-9AAB65) : si un joueur est parti pendant ce tour, ni ce chemin
   ni celui des objets d'un seul côté ne recharge tout le monde ; le jeu répare, ou recharge le seul
   joueur concerné. Chaque machine applique un départ quand elle le voit, pas à un point commun de
@@ -1232,9 +1234,12 @@ piste 2).
 - **Réglages**, dans `rollover_proxy.cfg` seulement (pas d'onglet) : `resynchro_volume=on|off`,
   `resynchro_volume_ko`, `resynchro_volume_archives`, lus à chaque contrôle.
 - **Journal** : `resync volume: player N: A archive(s), K KB repaired at turn T: the host reloads
-  everyone`, puis `… again … no automatic reload before turn T` ou `(paused)`.
+  everyone only if the next check is also over the limit`, puis `… the host reloads everyone`, puis
+  `… again … no automatic reload before turn T` ou `(paused)`.
 
-Pas encore essayé en partie : le seuil n'a été vérifié que sur les chiffres des rapports.
+Essayé en partie : avec un seuil d'une archive, rechargement au deuxième contrôle de suite ; avec le seuil
+par défaut, une réparation de 58 archives et 706 Ko suivie de petits contrôles ne recharge personne. Le
+seuil lui-même n'a été vérifié que sur les chiffres des rapports.
 
 ## Contrôle de synchro compact et réparations compressées
 
@@ -1353,6 +1358,52 @@ piste 1.
   appel du hachage `1407f6cd2`, hachage `140dca1b0`, gestionnaire `1407f65e0` (celui de
   `sync_notes`), table `14104ead0` ; en DX11 .74 : `1407f5ac2`, `140dbc070`, `1407f53d0`,
   `14103f590`.
+
+## Contrôles de synchro d'une partie quittée
+
+[controles_perimes](src/controles_perimes.rs) (`controles_perimes=on|off`, `on` par défaut, dans
+`rollover_proxy.cfg` seulement), **hôte seulement**, Windows seulement.
+
+- **Le bug.** L'hôte range les contrôles de fin de tour reçus des clients dans une file du
+  gestionnaire des contrôles, qui vit du lancement à la fermeture du jeu. Un contrôle d'un tour que
+  l'hôte n'a pas encore atteint y reste. Rien ne vide cette file quand on quitte la partie : un
+  joueur qui quitte une partie qu'il hébergeait, puis en héberge une autre sans relancer le jeu,
+  compare ces vieux contrôles aux archives de la nouvelle partie. Il en sort des écarts imaginaires,
+  des réparations envoyées au joueur qui a ce numéro dans la nouvelle partie, et parfois des objets
+  « d'un seul côté » qui font recharger tout le monde.
+- **Le correctif.** Au départ de la partie (la fonction qui écrit « Network manager leaving game. »
+  dans `net_message_debug.log`), le module relève l'empreinte de chaque contrôle encore en file. Un
+  contrôle relevé qui arrive ensuite au gestionnaire de l'hôte est rendu « traité » sans être
+  comparé : le jeu le retire de la file comme un contrôle traité. Chaque empreinte ne sert qu'une
+  fois, et le premier contrôle qui n'est pas relevé vide la liste.
+- **L'empreinte** : les champs d'en-tête du message que le jeu recopie quand il décale la file
+  (joueur, contrôle de test…) et le nombre d'archives. Pas l'adresse de ses données : en décalant la
+  file, le jeu recopie chaque contrôle dans la case d'avant, qui garde son propre stockage. La file
+  est parcourue dans l'ordre d'arrivée : les contrôles relevés passent avant ceux de la partie
+  suivante, et un contrôle neuf identique n'est pas pris pour l'un d'eux.
+- **Départ depuis un autre fil.** `Network.LeaveGame` appelé depuis le Lua de l'interface en partie
+  (le jeu ne le fait que depuis le menu principal, mais un mod peut le faire) relève la file pendant
+  que le jeu peut la décaler. Une empreinte mal lue : ce contrôle et les suivants sont comparés,
+  comme sans ce module. Un contrôle relevé deux fois : l'empreinte en trop attend le premier
+  contrôle de la partie suivante, qui vide la liste ; au pire, s'il lui est identique, ce contrôle
+  est rendu « traité » sans être comparé.
+- **Sites, sans table d'adresses**, vérifiés à l'installation et par `sites_in_known_exes` :
+  - le départ, par sa chaîne et le motif exact de son début (son appel à `__chkstk` est refait dans
+    le trampoline) ;
+  - le pointeur global du gestionnaire, écrit par sa fonction de création (0xc8 octets,
+    `FGameSyncManager.h`) ;
+  - l'appel du gestionnaire de l'hôte dans la boucle de la file, par le motif de
+    `reparation_synchro`, suivi de la lecture du nombre d'entrées et de leur taille (0x68).
+  - En DX12 .74 : départ `1402849f0`, global `142392ee8`, appel `1407f9d26` ; en DX11 .74 :
+    `1402831a0`, `14235b868`, `1407f8b16`.
+- **Ordre.** L'appel de la boucle est redirigé après tous les autres modules qui le redirigent
+  (`sync_notes`, `reparation_synchro`, `loyaute`…) : ce détour est appelé le premier, et un
+  contrôle périmé n'atteint aucun d'eux.
+- **Journal** : au départ, s'il reste des contrôles en file, `stale sync checks: leaving the game
+  with N client check(s) still queued…` ; puis, pour chacun, `stale sync checks: player P's check
+  from a game left earlier answered as handled, not compared (K left)` ; si un contrôle non relevé
+  arrive alors que la liste n'est pas vide, `stale sync checks: player P's check was not noted when
+  the game was left; the N noted check(s) that never came up are dropped`.
 
 ## Compiler, tester, installer
 

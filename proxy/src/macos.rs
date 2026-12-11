@@ -95,6 +95,9 @@ mod messages_retenus;
 
 #[path = "analyse_villes_mac.rs"]
 mod analyse_villes;
+#[path = "analyse_villes_regle.rs"]
+#[allow(dead_code)]
+mod analyse_villes_regle;
 
 use journal::log;
 

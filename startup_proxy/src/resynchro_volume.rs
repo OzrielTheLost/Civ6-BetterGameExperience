@@ -10,15 +10,20 @@
 //! seul côté. Un joueur sain reçoit 3 à 16 Ko par contrôle, et au plus une dizaine d'archives.
 //!
 //! **Seuils** (`rollover_proxy.cfg`, lus à chaque contrôle) : `resynchro_volume_ko=500` (Ko de deltas
-//! envoyés au joueur à un contrôle) ou `resynchro_volume_archives=30` (archives réparées). Un seul
-//! contrôle suffit : un gros delta ne se stabilise pas, autant ne pas perdre de tour.
+//! envoyés au joueur à un contrôle) ou `resynchro_volume_archives=30` (archives réparées).
 //! `resynchro_volume=off` coupe tout. Le volume est mesuré par `sync_notes` (taille de chaque delta
 //! que le gestionnaire de l'hôte copie dans la réparation).
 //!
+//! **Deux contrôles de suite** : une grosse réparation qui a marché est suivie d'un petit contrôle, et
+//! personne ne recharge. Seul un dépassement au contrôle suivant du même joueur dit qu'elle ne converge
+//! pas. Un contrôle sous les seuils, une partie chargée ou plus de [`ECART`] tours entre les deux
+//! remettent le compte à zéro.
+//!
 //! **Garde-fou** : au plus un rechargement de tout le monde par ce chemin tous les [`PERIODE`]
-//! tours. Un nouveau dépassement pendant la période (le contrôle de la partie rechargée compris) ne
-//! recharge rien : la période devient une pause, annoncée une fois dans le chat avec le tour de
-//! reprise. Si un chargement recréait lui-même la divergence, on ne rechargerait donc pas en boucle.
+//! tours. Deux nouveaux dépassements de suite pendant la période ne rechargent rien : la période
+//! devient une pause, annoncée une fois dans le chat avec le tour de reprise. Le compte repart de zéro
+//! au chargement : le premier gros contrôle de la partie rechargée n'est qu'un premier dépassement.
+//! Si un chargement recréait lui-même la divergence, on ne rechargerait donc pas en boucle.
 //! Un rechargement déjà en cours (un autre joueur, ou le chemin des objets d'un seul côté) n'est ni
 //! compté ni gêné. Pas de rechargement non plus au tour où un joueur est parti (BGE-9AAB65,
 //! `reload_all::note_left`) : le contrôle tardif d'un client qui n'avait pas encore vu le départ
@@ -28,12 +33,20 @@
 //! à zéro.
 
 use crate::log;
+use std::collections::HashMap;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::Mutex;
 
 /// Tours entre deux rechargements de tout le monde déclenchés par le volume.
 pub const PERIODE: i32 = 10;
+
+/// Dépassements de suite d'un joueur avant de recharger tout le monde.
+pub const CONTROLES: u32 = 2;
+/// Tours entre deux dépassements qui se suivent. Un joueur parti entre-temps ne repart de zéro que
+/// si son retour vient plus de [`ECART`] tours après son dernier dépassement ; sinon le dépassement
+/// de son contrôle de retour est le deuxième de suite, et tout le monde recharge.
+pub const ECART: i32 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Seuils {
@@ -69,6 +82,24 @@ pub fn seuils(cfg: &str) -> Seuils {
 
 pub fn depasse(s: &Seuils, octets: u64, archives: u32) -> bool {
     s.actif && (octets >= s.octets || archives >= s.archives)
+}
+
+/// Dépassements de suite par joueur : (tour du dernier, nombre).
+#[derive(Default, Debug)]
+pub struct Suites(HashMap<i32, (i32, u32)>);
+
+impl Suites {
+    /// Un contrôle du joueur au tour `tour` ; rend ses dépassements de suite, celui-ci compris (zéro
+    /// sous les seuils).
+    pub fn noter(&mut self, joueur: i32, tour: i32, depasse: bool) -> u32 {
+        let avant = self.0.remove(&joueur);
+        if !depasse {
+            return 0;
+        }
+        let n = avant.filter(|&(t, _)| (0..=ECART).contains(&(tour - t))).map_or(0, |(_, n)| n) + 1;
+        self.0.insert(joueur, (tour, n));
+        n
+    }
 }
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,6 +146,7 @@ impl Garde {
 
 static TOUR: AtomicI32 = AtomicI32::new(-1);
 static GARDE: Mutex<Garde> = Mutex::new(Garde { dernier: None, annonce: false });
+static SUITES: Mutex<Option<Suites>> = Mutex::new(None);
 /// Pour `partie.lua` : "R|joueur|archives|Ko" (rechargement lancé) ou "P|joueur|archives|Ko|reprise".
 /// Gardées à travers le rechargement (le Lua de la partie rechargée les lit).
 static ANNONCES: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -127,18 +159,32 @@ fn annoncer(a: String) {
     }
 }
 
+/// Une partie se charge (`sync_notes`) : ce qui a été réparé avant ne compte plus.
+pub fn nouvelle_partie() {
+    *SUITES.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
 /// Fin d'un contrôle de fin de tour traité par l'hôte (`sync_notes`) : `archives` réparées pour
 /// `joueur`, `octets` de deltas.
 pub fn apres_controle(joueur: i32, archives: u32, octets: u64) {
     let cfg = crate::options::read_config().map(|(t, _)| t).unwrap_or_default();
     let s = seuils(&cfg);
-    if !depasse(&s, octets, archives) {
+    let tour = TOUR.load(Ordering::Relaxed);
+    let suite = SUITES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(Suites::default)
+        .noter(joueur, tour, depasse(&s, octets, archives));
+    if suite == 0 {
         return;
     }
     let ko = octets / 1024;
-    let tour = TOUR.load(Ordering::Relaxed);
     if tour < 0 || !crate::reload_all::host_ready(&cfg) {
         log(&format!("resync volume: player {joueur}: {archives} archive(s), {ko} KB repaired; no reload of everyone (turn unknown or reload_all unavailable)"));
+        return;
+    }
+    if suite < CONTROLES {
+        log(&format!("resync volume: player {joueur}: {archives} archive(s), {ko} KB repaired at turn {tour}: the host reloads everyone only if the next check is also over the limit"));
         return;
     }
     // Un rechargement en cours, ou impossible maintenant : ni compté, ni gêné.
@@ -218,12 +264,37 @@ mod tests {
         assert!(!depasse(&Seuils { actif: false, ..s }, 9_000 * 1024, 200));
     }
 
+    /// Une grosse réparation suivie d'un petit contrôle ne compte pas ; deux de suite, si. Chaque joueur
+    /// a son compte.
+    #[test]
+    fn deux_controles_de_suite() {
+        let mut s = Suites::default();
+        assert_eq!(s.noter(1, 5, true), 1);
+        assert_eq!(s.noter(1, 6, false), 0);
+        assert_eq!(s.noter(1, 7, true), 1);
+        assert_eq!(s.noter(2, 7, true), 1, "un autre joueur");
+        assert_eq!(s.noter(1, 8, true), CONTROLES);
+        assert_eq!(s.noter(2, 8, false), 0);
+        assert_eq!(s.noter(1, 9, true), 3);
+    }
+
+    /// Plus de [`ECART`] tours après le dernier dépassement (joueur parti longtemps), ou une sauvegarde
+    /// plus ancienne : un premier dépassement.
+    #[test]
+    fn depassements_eloignes() {
+        let mut s = Suites::default();
+        assert_eq!(s.noter(1, 20, true), 1);
+        assert_eq!(s.noter(1, 21 + ECART, true), 1);
+        assert_eq!(s.noter(1, 10, true), 1);
+        assert_eq!(s.noter(1, 10 + ECART, true), 2);
+    }
+
     #[test]
     fn un_rechargement_par_periode() {
         let mut g = Garde::default();
         assert_eq!(g.decider(55), Decision::Recharger);
         g.recharge(55);
-        // Le contrôle de la partie rechargée dépasse encore : pause annoncée une fois.
+        // La partie rechargée dépasse encore deux contrôles de suite : pause annoncée une fois.
         assert_eq!(g.decider(55), Decision::Pause { reprise: 65 });
         assert_eq!(g.decider(56), Decision::Silence);
         assert_eq!(g.decider(64), Decision::Silence);

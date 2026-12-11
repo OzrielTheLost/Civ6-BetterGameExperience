@@ -69,7 +69,7 @@ const MAC_ECOUTEURS_LUA: u32 = if cfg!(target_arch = "aarch64") { POL_BIT_ECOUTE
 #[cfg(target_os = "macos")]
 const MAC_ATTENTE_ECOUTEURS: u32 = if cfg!(target_arch = "aarch64") { POL_BIT_ATTENTE_ECOUTEURS } else { 0 };
 #[cfg(target_os = "macos")]
-const MAC_ANALYSE_VILLES: u32 = 0;
+const MAC_ANALYSE_VILLES: u32 = if cfg!(target_arch = "aarch64") { POL_BIT_ANALYSE_VILLES } else { 0 };
 
 /// Préfixe de la marque `BgdVersion=<VERSION>` gravée dans le proxy de GameCore (export `BgdVersion`,
 /// proxy/src/lib_windows.rs). Les deux DLL compilent ce fichier : le proxy de démarrage compare leur

@@ -697,6 +697,90 @@ humain vivant dont le leader est `LEADER_SPECTATOR`.
   détour et `ST_POL` est retiré. Adresses identiques en 1.0.12.58 et 1.0.12.74.
 - **Tests.** `cargo test`, `check_hooks.py`.
 
+## Analyse des villes par l'IA : notes des bâtiments (correctif POL à bit)
+
+[src/analyse_villes.rs](src/analyse_villes.rs).
+
+- **Le défaut du jeu.** À chaque tour, l'IA de chaque joueur lance une tâche « City Analysis » par
+  ville (`1803d8fc0`), en parallèle sur les fils de travail. Chaque tâche réécrit sur place les
+  fiches des cases de sa ville, dont les notes des bâtiments (`m_buildingEvaluations`). Deux notes
+  lisent ce qui change pendant ce temps :
+  - celle d'un bâtiment à l'effet `EFFECT_ADJUST_UNIT_BUILD_CHARGES` (pyramides, ou bâtiment qu'un
+    mod dote de charges) prend le meilleur score d'aménagement de toutes les villes du joueur
+    (`180481460`), dans les fiches que les autres tâches sont en train de réécrire ;
+  - celle d'un bâtiment à l'effet `EFFECT_ADJUST_VALID_FEATURES_DISTRICTS` (canal de Panama d'un mod
+    courant) porte sur toutes les villes du joueur : pour chacune, la meilleure case pour un quartier
+    (`1803e5550`, avec les notes des quartiers que la fiche désigne en `+0x20`) et une case à une
+    caractéristique (`1803e6480`), dans les fiches que leurs tâches réécrivent.
+
+  Les deux sautent les cases réservées par un contrat vivant de l'IA de contrôle (`m_reservations`,
+  sept contrôles dans l'analyse, recherche du contrat `1804019f0`), que le fil principal crée et
+  termine pendant le tour. L'hôte et un client trouvent deux valeurs, réparées par delta à chaque
+  contrôle, et ça recommence au tour suivant. Sur une partie standard à 150 mods, des villes l'ont
+  fait vingt tours de suite (canal de Panama), jusqu'au rechargement par la limite de volume des
+  réparations.
+
+  Un octet des fiches dépend en plus de la mémoire de la machine : le constructeur d'une fiche
+  (`1803ee350`, `1803ee560`) laisse `+0x51` (quartier en chantier sur la case) tel quel, et la mise à
+  jour de la fiche (`1803e2aa0`) ne l'écrit pas pour une case tenue par une autre ville. La case à une
+  caractéristique (`1803e6480`) saute une case où il n'est pas nul. Sur la partie de test, une case
+  y gardait 112 sur l'hôte et 0 sur le client, et la ville comptait pour le canal de Panama sur le
+  client seulement, tour après tour.
+- **Les détours.** Remise à zéro du gestionnaire (`1803d98f0`), appelée au début de chaque tour par
+  l'IA de contrôle de chaque joueur, depuis la routine de début de tour, sur le fil principal, avant
+  toute tâche d'analyse : chaque ville du gestionnaire reçoit sa valeur, calculée par les fonctions du
+  jeu (`1803e5750`, `1803e8000`) sur ses fiches telles que l'analyse précédente les a laissées, ses
+  cases tenues par un contrat vivant, et une copie de ses fiches et des notes de ses quartiers (les
+  vues des fiches recalées dans la copie). Chaque ville y est connue par son IA et son identifiant
+  (`+0xa8`) : une IA de ville rendue à une autre ville pendant le tour n'est pas prise pour l'ancienne.
+  Entrée du travail d'une tâche (`1803e2a40`) : le relevé de son joueur, pour son fil, et le drapeau
+  du saut de la fiche (seules les tâches mènent à la mise à jour des fiches ; remis à zéro à chaque
+  nouvelle partie). Entrées de `1803e5550` et `1803e6480` : appelées par une tâche pour une autre ville
+  de son joueur, elles reçoivent une IA de ville de remplacement (la ville, la copie des fiches, leur
+  nombre : tout ce qu'elles lisent de l'IA de ville). Mise à jour d'une fiche, case tenue par une
+  autre ville : ses deux écritures (`+0x57`, `+0x55` à zéro) passent par un saut qui les refait, puis
+  écrit `+0x51` à zéro.
+- **Les relais.** Corps de la boucle de `180481460` : dans une tâche, la meilleure valeur du relevé,
+  quelle que soit la ville du nœud (le maximum ne dépend pas des villes que la liste tient encore quand
+  la tâche la parcourt ; une ville perdue pendant le tour compte jusqu'au tour suivant) ; hors des
+  tâches, la valeur de la ville dans le dernier relevé de son joueur ; une ville absente du relevé
+  (fondée ou prise pendant le tour) ne compte pas. Les sept contrôles de réservation : dans une tâche,
+  une case est tenue si elle l'était au début du tour ; hors des tâches, la recherche du jeu. Le
+  relevé ne sert qu'aux villes de son joueur et aux contrôles de son IA de contrôle : une autre tâche
+  exécutée sur le même fil pendant une attente lit comme hors des tâches. Pour un joueur pas encore
+  relevé (le tour d'un chargement), tout se lit comme dans le jeu. Relever au passage du gestionnaire
+  qui lance les tâches ne suffisait pas : ce passage attend les tâches hors tour des IA de recherche,
+  de culture et de diplomatie, il dépend donc de la machine, et les réservations changent entre deux
+  passages.
+- **Correctif POL à bit, réseau seulement, sans réglage.** `pol::bit(POL_BIT_ANALYSE_VILLES)`
+  (correctifs POL, et ce correctif chez tous les humains : voir « Correctifs POL à bit »), et
+  `BgdPartieReseau`. Sans eux, les relais appellent les mêmes fonctions que le jeu, dans le même
+  ordre, le saut de la fiche fait les deux mêmes écritures, et les relevés sont effacés à chaque début
+  de tour. Mac (arm64) : [analyse_villes_mac](src/analyse_villes_mac.rs), même règle, pas encore
+  essayé avec un PC : posé seulement avec `macos_essai=on`, ou une fois son bit dans
+  `MAC_SANS_ESSAI` ; sans, avec un Mac dans la partie, il est coupé pour tous.
+- **Limites connues, par lecture.** L'évaluation de l'effet des quartiers parcourt les villes que le
+  joueur a quand la tâche l'évalue : une ville prise pendant que les tâches de son joueur tournent peut
+  compter sur une machine et pas sur l'autre. Un client qui rejoint en cours de tour n'a pas de relevé
+  avant le début du tour suivant, alors que l'hôte en a un.
+- **Garde-fou.** Les sites sont cherchés par leurs octets, aux mêmes endroits en 1.0.12.72 (même
+  `.text` que 1.0.12.58) et en 1.0.12.74 (`1804814d0`, `1803d91b0`, `1803e2300`, `1803e4e10`,
+  `1803e5d40`, `1803e25f4`, sept contrôles de `1803de70b` à `1803e79c3`). Le lancement d'une tâche doit placer la
+  tâche en `+0x490` de l'IA de ville ; la meilleure case doit lire le joueur de la ville en `+0x90`
+  puis `+0xd8`, et les fiches en `+0x4c8` (nombre en `+0x4d8`, 0x78 octets, emplacement en `+0x48`) ;
+  les sept contrôles doivent appeler les deux mêmes fonctions ; les deux fonctions des quartiers sont
+  trouvées par leurs appels dans l'évaluation de l'effet, leurs débuts vérifiés, et le tableau des
+  notes des quartiers doit être en `+0x508` (données `+0x518`, nombre `+0x528`) ; la mise à jour d'une
+  fiche doit écrire `+0x51` sur ses autres chemins, et la case à une caractéristique le lire ;
+  l'écriture d'une réservation doit comparer la ville d'une case à l'identifiant en `+0xa8`. Sinon
+  rien n'est posé et `ST_POL` est retiré.
+- **Tests.** `cargo test` : sites et octets écrits, sites incomplets (rien n'est posé), maximum de la
+  boucle, choix des valeurs (relevé du joueur, ville de la tâche comprise, meilleure valeur quelle que
+  soit la ville du nœud, ville absente du relevé, IA de ville rendue à une autre ville, relevé suivant
+  pendant une tâche, joueurs séparés, autre joueur sur le même fil, lecture hors des tâches, relevés
+  effacés sans les correctifs POL), réservations du début du tour, fiches des autres villes lues dans
+  la copie, vues des quartiers recalées dans la copie, code du saut de la fiche.
+
 ## Départ et fin de tour simultanés (option de partie « No First/Last moves (BGE) »)
 
 [src/depart.rs](src/depart.rs), [src/ui_depart.lua](src/ui_depart.lua),
@@ -902,12 +986,87 @@ Côté client, avec un réglage (`relecture_fidele`, options avancées, section 
 un joueur peut le couper sans gêner les autres.
 
 - [relecture](src/relecture.rs) : quand l'hôte renvoie une variable d'AutoArchive (delta ou données
-  de création), le client la relit dans l'objet qu'il a déjà. Trois de ces lectures, écrites pour un
+  de création), le client la relit dans l'objet qu'il a déjà. Cinq de ces lectures, écrites pour un
   objet neuf, ne rendaient pas ce que l'hôte avait écrit : les opérations d'une unité et les boosts
-  suivis par l'IA (`AI::Research`, `AI::CultureAi`) s'ajoutaient à ceux déjà là, et un analyseur de
-  résolution du Congrès mondial remettait ses quatre derniers champs à zéro après les avoir lus. Les
-  listes sont vidées avant la lecture, la remise à zéro est sautée. Le chargement d'une partie, qui
-  lit dans des objets neufs, ne change pas.
+  suivis par l'IA (`AI::Research`, `AI::CultureAi`) s'ajoutaient à ceux déjà là, un analyseur de
+  résolution du Congrès mondial remettait ses quatre derniers champs à zéro après les avoir lus, les
+  propriétés d'une case (laissées par un camp barbare, par exemple) n'étaient relues que si l'hôte
+  en avait, et les couches d'unités de la carte (`Map.m_kUnits`, `180055310`) gardaient leur ordre
+  de création et celles que l'hôte n'a pas. La carte du client différait alors à chaque contrôle.
+  Les listes et les propriétés sont vidées avant la lecture, la remise à zéro est sautée, et les
+  couches reprennent l'ordre de l'hôte (une couche qu'il n'a pas est libérée si elle est vide).
+  Neuf autres perdaient ce que l'archive ne contient pas et que seul un chargement reconstruit :
+  - les cases de la carte (`Map.m_aPlots`, `180055300`) prenaient des fiches neuves, sans le masque
+    des domaines : les bateaux n'entraient plus dans les villes et les canaux du client, et les IA
+    côtières ne construisaient plus de bateaux. Chaque case garde sa fiche, et son masque est
+    recalculé (`18004c850`) si son quartier, son joueur ou sa merveille ont changé. Un canal que
+    seul l'hôte avait reste fermé aux bateaux du client jusqu'au chargement suivant ;
+  - les sites de colonisation de l'IA (`AI::GrandStrategic.m_settleCities`, `1804b9b50`) perdaient
+    leur fonction de note : l'IA ne retenait plus aucun site de ville jusqu'au rechargement. Les
+    régions relues reçoivent celle des régions qu'elles remplacent ;
+  - le planificateur des villes de l'IA (`AI::GrandStrategic.m_cityPlanner`, `1804b9b60`) et son
+    gestionnaire de victoire (`m_victoryManager`, `1804b9b70`) : leur lecture les remet à neuf avec
+    les seules listes du dirigeant et perd celles que l'IA a activées depuis (une stratégie qui
+    commence, par exemple), que seul le chargement rajoute. Avec l'expansion rapide, le client
+    perdait sa préférence pour les sites à quatre ou cinq cases de sa ville la plus proche, 24 ou 30
+    points de moins sur chaque site : l'IA des villes, la colonisation et la religion différaient à
+    chaque contrôle jusqu'au rechargement, et de même les notes des technologies, des gouvernements
+    et des politiques après une relecture du gestionnaire de victoire. En service, les deux gardent
+    désormais leurs tables quand un delta les relit pour la même IA ; neufs (chargement), ils
+    reçoivent les listes activées, par les ajouts du jeu. Les victoires que le gestionnaire poursuit
+    (`+0x30`) sont relues sans ce que leur mise en route ou leur arrêt ajoute ou retire aux
+    préférences de la grande stratégie : pour chaque victoire que la relecture met en route ou
+    arrête, le jeu fait désormais de même, sans annonce ;
+  - les équipes d'une opération de l'IA (`AI::Operation.m_teams`) : le rappel de delta du jeu
+    (`1804e1a50`) détruisait les équipes relues et en refaisait des vides (`1804de200`). L'opération
+    du client perdait les unités que l'hôte y avait recrutées, ces unités passaient à l'IA tactique,
+    et ses tirages aléatoires en plus décalaient la suite de la partie jusqu'au rechargement. Les
+    équipes relues sont gardées et reçoivent leur joueur et leur définition, comme au chargement.
+    Quand l'hôte a fait l'opération en cours de partie, il a pu sauter des définitions non admises
+    (`1804de200`) : une équipe du client peut alors être liée à une autre définition que chez lui ;
+  - l'analyse de l'arbre des technologies de l'IA (`AI::Research.m_treeAnalysis`, `1804fc990`)
+    perdait, pour chaque technologie, les unités et bâtiments qu'elle débloque : le nombre de tours
+    avant chaque unité (`m_turnsToResearchUnit`) retombait à zéro chez le client à chaque tour,
+    réparé puis perdu à chaque contrôle. Les entrées relues reprennent les listes de celles qu'elles
+    remplacent ;
+  - les cases découvertes par chaque joueur (`Visibility::Instance.m_pbPlayerRevealed`,
+    `1803aeb70`) : avec Gathering Storm, la première fois qu'une grande civilisation découvre une
+    case d'un fleuve, d'un désert, d'un lac, d'une chaîne de montagnes, d'une mer ou d'un océan sans
+    nom, le jeu le nomme avec un tirage aléatoire, et aucune archive ne garde les noms. Une
+    réparation qui donnait au client des cases découvertes chez l'hôte ne les nommait pas : le client
+    nommait le fleuve plus tard, avec un tirage que l'hôte n'avait pas fait, et chaque décision de
+    l'IA changeait ensuite jusqu'au rechargement. Ce que ces cases auraient fait nommer chez l'hôte
+    est désormais nommé chez le client, puis le générateur est remis dans l'état que la réparation
+    lui a donné : le nom est tiré à nouveau et peut différer de celui de l'hôte (seul le texte
+    affiché change). Cela suppose que l'hôte a découvert ces cases avec une unité, la seule
+    découverte qui nomme : un fleuve qu'il a découvert par ses frontières ou la vue d'une ville reste
+    sans nom chez lui. La même lecture sert à d'autres variables (menaces, terrains interdits...),
+    qui restent lues comme dans le jeu d'origine. À l'inverse, une réparation qui retirait au client
+    des cases que l'hôte n'a pas découvertes laissait l'IA de ses villes les juger (`AI::CityBuild`,
+    `1803e2aa0`) : une case n'est jugée que si son joueur l'a découverte, mais le jugement retient
+    la première fois et ne le vérifie plus. Les notes de ces cases, à zéro chez l'hôte, différaient
+    à chaque contrôle jusqu'à ce que l'hôte les découvre. Après une telle réparation, l'IA oublie le
+    jugement d'une case que son joueur n'a plus découverte, comme si elle ne l'avait jamais jugée ;
+  - le score d'ère des moments historiques (`GameHistoryManager.m_vkMomentList`, `180214220`) : un
+    moment que seul l'hôte avait noté arrivait au client sans son score d'ère, que le jeu donne au
+    joueur quand il note le moment. Les stratégies de victoire de l'IA qui comparent les scores en
+    jugeaient autrement à chaque contrôle. Après la lecture, chaque joueur reçoit (`1801e1dd0`) ce
+    que ses moments de l'ère en cours donnent de plus ou de moins qu'avant ;
+  - un joueur qui revit (`Player.m_bIsAlive`, `180042b00`) : un delta qui rendait la vie à un joueur
+    que seul le client avait éliminé ne posait que la variable, sans son état de tour, et les IA de
+    ce joueur ne finissaient plus leur travail hors tour comme chez l'hôte. Le jeu le ranime
+    désormais (`1802fa9a0`), pour un delta seulement : un chargement ranime lui-même. L'hôte n'a
+    ranimé personne : le client seul voit l'annonce « joueur ranimé », et son IA diplomatique en
+    reçoit l'événement.
+
+  Le chargement d'une partie, qui lit dans des objets neufs, ne change pas.
+
+  Sur l'hôte comme sur le client, avec le même réglage, et seulement si tous les détours de
+  `relecture` sont posés : l'IA religieuse (`AI::Religious.m_conversionInfo`, `1804ec440`)
+  laissait un octet non écrit dans son entrée de conversion d'une ville d'un autre joueur. Chaque
+  machine écrivait ce qui se trouvait en mémoire, et le contrôle le trouvait différent à chaque
+  tour, dans le jeu d'origine aussi. Rien ne lit cet octet ; il est désormais mis à 0. La boucle
+  cesse quand l'hôte et le client ont tous deux cette version et le réglage activé.
 
 Voir aussi `reparation_synchro`, `relecture_sur_place` et `maths_communes` dans
 [startup_proxy](../startup_proxy/README.md).
