@@ -34,7 +34,7 @@ disponible en [English](CHANGELOG.md), [Deutsch](changelog/de.md), [Español](ch
 ### Windows
 
 1. Fermez Civilization VI.
-2. Téléchargez `BetterGameExperience_V<version>_Windows.zip` depuis la [dernière release](https://github.com/Goaterino/Civ6-BetterGameExperience/releases/latest),
+2. Téléchargez `BetterGameExperience_V<version>_Windows.zip` depuis la [dernière release](https://github.com/OzrielTheLost/Civ6-BetterGameExperience/releases/latest),
    décompressez-le et lancez `BetterGameExperience_V<version>.exe`, le seul fichier qu'il contient.
    Le même `BetterGameExperience_V<version>.exe` est aussi sur la page de la release, si votre
    navigateur vous laisse le télécharger directement.
@@ -60,7 +60,7 @@ Civilization VI n'est pas prise en charge.
 1. Fermez Civilization VI.
 2. Dans un terminal, lancez :
    ```sh
-   curl -fsSL https://github.com/Goaterino/Civ6-BetterGameExperience/releases/latest/download/install.sh | sh
+   curl -fsSL https://github.com/OzrielTheLost/Civ6-BetterGameExperience/releases/latest/download/install.sh | sh
    ```
    L'installeur trouve le jeu dans vos bibliothèques Steam, télécharge la release, et vérifie sa
    signature et le SHA-256 de chaque fichier avant de copier quoi que ce soit. Si l'installeur ne
@@ -91,7 +91,7 @@ Vous pouvez aussi relancer la commande d'installation à tout moment.
 
 **Désinstallation.** Lancez la commande d'installation avec `uninstall` à la fin :
 ```sh
-curl -fsSL https://github.com/Goaterino/Civ6-BetterGameExperience/releases/latest/download/install.sh | sh -s -- uninstall
+curl -fsSL https://github.com/OzrielTheLost/Civ6-BetterGameExperience/releases/latest/download/install.sh | sh -s -- uninstall
 ```
 Le jeu retrouve ses fichiers d'origine, et l'installeur retire ses propres fichiers.
 
@@ -105,7 +105,7 @@ Mac et Windows peuvent jouer ensemble avec ces correctifs actifs. La plupart des
 restent pour l'instant réservés à Windows.
 
 1. Fermez Civilization VI.
-2. Téléchargez `BetterGameExperience_V<version>_macOS.zip` depuis la [dernière release](https://github.com/Goaterino/Civ6-BetterGameExperience/releases/latest)
+2. Téléchargez `BetterGameExperience_V<version>_macOS.zip` depuis la [dernière release](https://github.com/OzrielTheLost/Civ6-BetterGameExperience/releases/latest)
    et ouvrez-le : vous obtenez `BetterGameExperience.app`.
 3. L'application n'est pas notarisée par Apple : macOS refuse de l'ouvrir d'un double-clic.
    Faites un clic droit dessus, puis **Ouvrir**, et confirmez (ou **Réglages Système >

@@ -1,7 +1,7 @@
 #!/bin/sh
 # BetterGameExperience installer for Linux (Steam / Proton).
 #
-#   curl -fsSL https://github.com/Goaterino/Civ6-BetterGameExperience/releases/latest/download/install.sh | sh
+#   curl -fsSL https://github.com/OzrielTheLost/Civ6-BetterGameExperience/releases/latest/download/install.sh | sh
 #
 # Downloads the static Linux binary and its signature (`<binary>.sig`, ed25519, made by the release
 # workflow with the key that also signs the manifest) to a temporary directory, checks the signature
@@ -11,7 +11,7 @@
 #
 # Extra arguments are passed to the binary:   sh install.sh --game-dir /path/to/game
 # Uninstall (removes the proxies from the game, then the installer's own files):
-#   curl -fsSL https://github.com/Goaterino/Civ6-BetterGameExperience/releases/latest/download/install.sh | sh -s -- uninstall
+#   curl -fsSL https://github.com/OzrielTheLost/Civ6-BetterGameExperience/releases/latest/download/install.sh | sh -s -- uninstall
 # Check a binary already downloaded, against `<file>.sig` next to it:
 #   sh install.sh verify BetterGameExperience-linux-x86_64
 # Environment:
@@ -20,13 +20,13 @@
 #                            it switches back to the release channel.
 set -eu
 
-REPO="Goaterino/Civ6-BetterGameExperience"
+REPO="OzrielTheLost/Civ6-BetterGameExperience"
 ASSET="BetterGameExperience-linux-x86_64"
 
 # Public key of the release signatures: release/public_key.txt in PEM form
 # (`python release/manifest.py public-pem`; the CI checks that both match).
 PUBLIC_KEY_PEM="-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEAxQxNrSEW5GiVuTN+x+EAjZrnHBTHtgvwpXqJlU+jdhw=
+MCowBQYDK2VwAyEA3XqydSDlHSkh5xq8qhzmA3KzZHGr/h4t7PQ1SLCCW2U=
 -----END PUBLIC KEY-----"
 
 die() {

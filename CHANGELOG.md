@@ -4,6 +4,60 @@ Other languages: [Français](changelog/fr.md) · [Deutsch](changelog/de.md) · [
 [Italiano](changelog/it.md) · [日本語](changelog/ja.md) · [한국어](changelog/ko.md) · [Polski](changelog/pl.md) ·
 [Português (Brasil)](changelog/pt-BR.md) · [Русский](changelog/ru.md) · [简体中文](changelog/zh-CN.md)
 
+## BetterGameExperience 0.17.1 (OzrielTheLost fork)
+
+Release of the OzrielTheLost fork: upstream 0.17.0 (f11ee18), plus the eight pull requests open
+upstream, at their current state ([#31](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/31), [#32](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/32), [#34](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/34), [#35](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/35), [#36](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/36), [#37](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/37), [#40](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/40) and [#41](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/41)).
+The installer and the in-game update check of this release follow this fork's releases. Its Windows
+files carry no Authenticode signature, so SmartScreen or an antivirus may warn on the first launch.
+
+Multiplayer games need every human player on this release for the **[all players]** fixes: it
+announces the lobby version 0.17.1-fork, so a lobby that mixes it with the fork's 0.16.1, with
+upstream's 0.17.0, or with any other build, turns them off.
+
+### Since the fork's 0.16.1
+- **Everything in upstream 0.17.0** (section below): Epic Games Store support, the religious AI
+  desync fix, games stuck on a dead player's turn, kicked players who keep a human seat, and many
+  additions on macOS.
+- **Teammates' delegations** ([#41](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/41)): in a team game, a delegation from a human
+  teammate is accepted at once, without the leader screen. New option in the game setup screen,
+  **Accept teammates' delegations (BGE)**, on by default; the host's choice applies to everyone.
+- **Repairs show on the map** ([#34](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/34)): a unit, district, city or wonder built,
+  removed or changed by a repair now looks the same as on the host, without a reload.
+- **Fights, storms and popups** ([#36](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/36)): one that stays on screen for more than 2 s
+  no longer makes Lua scripts run at a different moment on that machine. This caused desyncs with
+  mods such as RHAI.
+- **Epic Games and 1.0.12.58**: the pull requests' fixes cover these versions too, not only
+  1.0.12.74. A game was played on 1.0.12.58 (DirectX 11). The Epic version hasn't been tried in a
+  real game.
+- **Removed: joining without BetterGameExperience** ([#33](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/33), closed). When someone joins a game
+  in progress without BetterGameExperience, the host no longer turns the **[all players]** fixes off
+  for everyone: the host sees a warning, and that player can desync every turn. A player who leaves
+  and comes back without it may crash while joining. Everyone should install this release before
+  joining.
+
+### Multiplayer fixes [all players]
+- **Objects on one side only** ([#34](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/34)): when a unit, city, district, trade route, AI
+  object or modifier exists on only one machine, the client builds or removes it during the turn-end
+  check instead of reloading the whole game. City loyalty is compared and repaired too.
+- **Repairs that hold** ([#32](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/32)): after a repair, ships enter cities again, and the AI
+  keeps its city sites, plans, operations and research tree. Map, research, religion and city AI
+  desyncs no longer come back every turn.
+- **City analysis** ([#40](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/40)): the AI rates the buildings its cities could make from the
+  state at the start of the turn, the same on every machine (the Pyramids, and mods that let
+  districts go on features, such as the Panama Canal mod).
+- **Lua listeners** ([#36](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/36)): scripts and mods that change the game from Lua events run
+  in the same order and at the same moment on every machine, for about 1% of game speed.
+
+### Sync checks
+- **Smaller checks, no long freeze** ([#37](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/37)): at each turn end a client sends a small
+  digest instead of the whole sync table, repairs are compressed, and with a large mod list the turn
+  end no longer freezes for 15 to 20 s.
+- **Reload of everyone after two big checks in a row** ([#31](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/31)): one big repair that
+  works no longer reloads everyone. A Mac host now follows this rule too.
+- **Leaving as host** ([#35](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/35)): hosting a new game after leaving one, without restarting
+  Civ VI, no longer carries the old game's checks into the new one.
+
 ## BetterGameExperience 0.17.0
 
 Multiplayer games need every human player on 0.17.0 for the **[all players]** fixes: a lobby that
@@ -62,6 +116,60 @@ Most additions that were Windows only are now on Mac too. Contributed in part by
   processing, and the lighter first load with Multiplayer Helper.
 - **Speed**: faster turn processing (city and diplomacy updates grouped, faster map triangulation,
   cached plot yields, faster improvement checks).
+
+## BetterGameExperience 0.16.1 (OzrielTheLost fork)
+
+Release of the OzrielTheLost fork: upstream 0.16.0 (efed9a5), plus the eight pull requests still open
+upstream that the fork's 0.16.0 already had, at their current state ([#31](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/31), [#32](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/32), [#33](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/33), [#34](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/34), [#35](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/35), [#36](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/36), [#37](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/37) and [#40](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/40)).
+The installer and the in-game update check of this release follow this fork's releases. Its files
+carry no Authenticode signature, so Windows SmartScreen or an antivirus may warn on the first launch.
+This release has the Windows files only: no macOS files and no Linux installer, so the macOS
+launcher and `install.sh` find nothing to install from it.
+
+Multiplayer games need every human player on this release for the **[all players]** fixes: it
+announces the lobby version 0.16.1-fork, so a lobby that mixes it with the fork's 0.16.0, with
+upstream's 0.16.0, or with any other build, turns them off.
+
+### Since the fork's 0.16.0
+- **Same math in every game** (upstream 0.16.0): the setting that makes every processor compute the
+  same way now applies in every game, even when the **[all players]** fixes are off.
+- **Installer next to its zip** (upstream 0.16.0): `BetterGameExperience_V0.16.1.exe` is on the
+  release page too, for browsers that let you download it directly.
+- **Leaving as host** ([#35](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/35)): reading the queued checks no longer faults when the game has
+  already freed their memory.
+- **One switch per fix**: the fixes from [#34](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/34), [#36](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/36) and [#40](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/40) each have their own POL bit. A build
+  that lacks one of them (the Mac, for now) turns off only that fix, and a player who joins a game
+  in progress with fewer of them turns those off for everyone.
+- The macOS 0.16.0 changes are in the code, but this release ships no macOS files.
+
+### Multiplayer fixes [all players]
+- **Objects on one side only** ([#34](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/34)): when a unit, city, district, trade route, AI object or
+  modifier exists on only one machine, the client builds or removes it during the turn-end check
+  instead of reloading the whole game. City loyalty is now compared and repaired too.
+- **Repairs that hold** ([#32](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/32)): after a repair, ships enter cities again, and the AI keeps its city
+  sites, plans, operations and research tree. Map, research, religion and city AI desyncs no longer
+  come back every turn.
+- **City analysis** ([#40](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/40)): the AI rates the buildings its cities could make from the state at the
+  start of the turn, the same on every machine (the Pyramids, and mods that let districts go on
+  features, such as the Panama Canal mod).
+- **Lua listeners** ([#36](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/36)): scripts and mods that change the game from Lua events run in the same
+  order and at the same moment on every machine, for about 1% of game speed.
+
+### Sync checks
+- **Smaller checks, no long freeze** ([#37](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/37)): at each turn end a client sends a small digest instead
+  of the whole sync table, repairs are compressed, and with a large mod list the turn end no longer
+  freezes for 15 to 20 s.
+- **Reload of everyone after two big checks in a row** ([#31](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/31)): one big repair that works no
+  longer reloads everyone.
+- **Leaving as host** ([#35](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/35)): hosting a new game after leaving one, without restarting Civ VI, no
+  longer carries the old game's checks into the new one.
+
+### Joins and the lobby
+- **Joining without BetterGameExperience** ([#33](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/33)): a player who joins a game in progress without
+  it now turns the POL fixes off for everyone, with one reload, instead of desyncing every turn. A
+  player who leaves and comes back on the stock game no longer crashes while joining.
+- **Lobby loop with a Mac** ([#31](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/31)): a Mac in the lobby no longer sets off an endless loop of player
+  info broadcasts.
 
 ## BetterGameExperience 0.16.0
 
