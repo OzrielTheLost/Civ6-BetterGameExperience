@@ -3,7 +3,7 @@
 //! proxy à la même version, ou partie locale). Proxy de démarrage absent : correctifs coupés.
 
 use crate::{log, win};
-use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU8, AtomicUsize, Ordering};
 
 /// Export `BgdPolActifs` : 0 pas encore cherché, 1 absent, sinon son adresse.
 static EXPORT: AtomicUsize = AtomicUsize::new(0);
@@ -15,6 +15,10 @@ static DEPARTS: AtomicUsize = AtomicUsize::new(0);
 static LAST: AtomicU8 = AtomicU8::new(2);
 /// Dernier état de la protection des départs journalisé : 2 inconnu, puis 0 ou 1.
 static LAST_DEPARTS: AtomicU8 = AtomicU8::new(2);
+/// Export `BgdPolBits` : 0 pas encore cherché, 1 absent, sinon son adresse.
+static BITS: AtomicUsize = AtomicUsize::new(0);
+/// Derniers bits journalisés : `u32::MAX` inconnus.
+static LAST_BITS: AtomicU32 = AtomicU32::new(u32::MAX);
 
 /// Le proxy de démarrage, `winmm.dll` à côté de l'exe : cherché par son chemin complet, car la winmm
 /// de System32 qu'il relaie porte le même nom.
@@ -87,6 +91,33 @@ pub fn departs() -> bool {
         ));
     }
     on
+}
+
+/// Le correctif POL du bit `bit` (`POL_BIT_*`, version.rs), un de ceux que tous les portages n'ont
+/// pas, est-il actif ? Avec les correctifs POL, et seulement si tous les humains de la partie ont ce
+/// correctif (export `BgdPolBits` du proxy de démarrage, voir startup_proxy/src/salon.lua). Proxy de
+/// démarrage absent ou d'une version sans cet export : coupé.
+pub fn bit(bit: u32) -> bool {
+    let mut p = BITS.load(Ordering::Relaxed);
+    if p == 0 {
+        p = unsafe {
+            let m = startup_module();
+            let f = if m.is_null() { std::ptr::null_mut() } else { win::GetProcAddress(m, b"BgdPolBits\0".as_ptr()) };
+            if f.is_null() { 1 } else { f as usize }
+        };
+        BITS.store(p, Ordering::Relaxed);
+    }
+    let bits = if p == 1 {
+        0
+    } else {
+        let f: extern "system" fn() -> u32 = unsafe { std::mem::transmute(p) };
+        f()
+    };
+    // Lecture d'abord, comme `actifs` : appelée depuis les fils de l'IA.
+    if LAST_BITS.load(Ordering::Relaxed) != bits && LAST_BITS.swap(bits, Ordering::Relaxed) != bits {
+        log(&format!("pol: POL bits {bits} of {}", crate::version::POL_BITS));
+    }
+    bits & bit != 0
 }
 
 /// Partie en réseau en direct (ni solo, ni hotseat, ni PlayByCloud), selon l'export

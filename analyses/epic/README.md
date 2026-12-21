@@ -30,9 +30,9 @@ entrée .54 depuis le 2026-12-20, sans tampon de réception (voir plus bas).
 **GameCore.** `patch.rs` passe d'un booléen « adresses déplacées » à un index de build
 (`Adresses::Connues`, `V74`, `V54`) ; la ligne `("1.0.12.54", 0x64ef_b90c, Adresses::V54)` de
 `BUILDS` choisit `MOVED_54` et `FIXUPS_54`. Les décalages varient bien plus qu'en .74 (de
-−0x35A950 à +0x1713C0 : certaines fonctions sont rangées ailleurs dans `.text`) : `MOVED_54` porte, en plus des 171 adresses, une ancre au début de
-chaque fonction qui en contient une (52), pour qu'un octet de contexte lu avant un site prenne le
-décalage du site. `FIXUPS_54` (5 434 octets, 5 444 depuis le 2026-12-20) ne corrige que des déplacements `[rip+…]` et des
+−0x35A950 à +0x1713C0 : certaines fonctions sont rangées ailleurs dans `.text`) : `MOVED_54` porte, en plus des 207 adresses, une ancre au début de
+chaque fonction qui en contient une (79), pour qu'un octet de contexte lu avant un site prenne le
+décalage du site. `FIXUPS_54` (5 582 octets) ne corrige que des déplacements `[rip+…]` et des
 cibles de `call`/`jmp`, sur 0x400 octets après chaque entrée : un vrai changement de code fait
 toujours échouer la vérification.
 

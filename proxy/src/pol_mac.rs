@@ -1,10 +1,11 @@
 //! État des correctifs POL et de la protection des départs sous macOS, le pendant de pol.rs : les
-//! exports `BgdPolActifs` et `BgdDepartsActifs` du chargeur (startup_proxy/src/macos_pol.rs),
-//! injecté par `DYLD_INSERT_LIBRARIES`, donc visibles de tous. Chargeur absent : tout est coupé.
+//! exports `BgdPolActifs`, `BgdDepartsActifs` et `BgdPolBits` du chargeur
+//! (startup_proxy/src/macos_pol.rs), injecté par `DYLD_INSERT_LIBRARIES`, donc visibles de tous.
+//! Chargeur absent : tout est coupé.
 
 use super::journal::log;
 use std::ffi::{c_char, c_void};
-use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU8, AtomicUsize, Ordering};
 
 /// Export `BgdPolActifs` : 0 pas encore cherché, 1 absent, sinon son adresse.
 static EXPORT: AtomicUsize = AtomicUsize::new(0);
@@ -14,6 +15,10 @@ static LAST: AtomicU8 = AtomicU8::new(2);
 static DEPARTS: AtomicUsize = AtomicUsize::new(0);
 /// Dernier état de la protection des départs journalisé : 2 inconnu, puis 0 ou 1.
 static LAST_DEPARTS: AtomicU8 = AtomicU8::new(2);
+/// Export `BgdPolBits` : 0 pas encore cherché, 1 absent, sinon son adresse.
+static BITS: AtomicUsize = AtomicUsize::new(0);
+/// Derniers bits journalisés (`u32::MAX` : aucun).
+static LAST_BITS: AtomicU32 = AtomicU32::new(u32::MAX);
 
 extern "C" {
     fn dlsym(handle: *mut c_void, name: *const c_char) -> *mut c_void;
@@ -74,4 +79,30 @@ pub fn departs() -> bool {
         ));
     }
     on
+}
+
+/// Le correctif POL du bit `bit` (`POL_BIT_*`, version.rs), porté sur le Mac mais pas encore essayé
+/// avec un PC, est-il actif ? Comme sous Windows (`pol::bit`) : avec les correctifs POL, et seulement
+/// si tous les humains de la partie ont ce correctif (export `BgdPolBits` du chargeur, qui n'en
+/// garde que ceux que ce Mac pose : `macos_essai=on`, ou `MAC_SANS_ESSAI`). Chargeur absent ou sans cet
+/// export : coupé.
+#[allow(dead_code)] // sans correctif à bit porté dans cette version (en x86_64 par exemple)
+pub fn bit(bit: u32) -> bool {
+    let mut p = BITS.load(Ordering::Relaxed);
+    if p == 0 {
+        let f = unsafe { dlsym(RTLD_DEFAULT, c"BgdPolBits".as_ptr()) };
+        p = if f.is_null() { 1 } else { f as usize };
+        BITS.store(p, Ordering::Relaxed);
+    }
+    let bits = if p == 1 {
+        0
+    } else {
+        let f: extern "C" fn() -> u32 = unsafe { std::mem::transmute(p) };
+        f()
+    };
+    // Lecture d'abord, comme `actifs` : appelée depuis les fils de l'IA.
+    if LAST_BITS.load(Ordering::Relaxed) != bits && LAST_BITS.swap(bits, Ordering::Relaxed) != bits {
+        log(&format!("pol : bits des correctifs POL {bits} sur {}", super::version::POL_BITS));
+    }
+    bits & bit != 0
 }

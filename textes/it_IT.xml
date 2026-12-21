@@ -290,6 +290,24 @@
 		<Row Tag="LOC_BGD_OPT_RELECTURE_FIDELE_AIDE" Language="it_IT">
 			<Text>Quando l'host reinvia dati desincronizzati, il gioco li rilegge esattamente come l'host li ha scritti: le operazioni delle unità e i potenziamenti seguiti dall'IA non vengono più raddoppiati, le analisi del Congresso Mondiale conservano i loro valori, gli alberi di comportamento dell'IA restano collegati e i dati già uguali a quelli dell'host restano intatti (meno desincronizzazioni che finiscono con un ricaricamento completo). Funziona anche se gli altri giocatori non hanno questa versione.</Text>
 		</Row>
+		<Row Tag="LOC_BGD_OPT_CREATION_SUR_PLACE_NOM" Language="it_IT">
+			<Text>Oggetti mancanti riparati senza ricaricare</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_CREATION_SUR_PLACE_AIDE" Language="it_IT">
+			<Text>Quando l'host ha oggetti (unità, formazioni, città, distretti, rotte commerciali, modificatori, operazioni, alberi di comportamento e contratti dell'IA) che il tuo gioco non ha, o viceversa, il tuo gioco li crea o li rimuove invece di ricaricare l'intera partita. Se non può farlo senza rischi, la partita si ricarica come al solito. Solo Gathering Storm. Attivo solo se l'host ha una versione di BGE che lo supporta. Una riparazione regge solo se tutti i giocatori umani hanno questa versione su Windows; altrimenti gli stessi oggetti ritornano finché la partita non si ricarica.</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_CONTROLE_COMPACT_NOM" Language="it_IT">
+			<Text>Controllo di sincronizzazione compatto a fine turno</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_CONTROLE_COMPACT_AIDE" Language="it_IT">
+			<Text>Alla fine di ogni turno, invia all'host una breve impronta del tuo controllo di sincronizzazione invece dell'intera tabella, che raggiunge centinaia di KB sulle mappe grandi. Quando qualcosa differisce, vengono scambiate solo le voci diverse. Solo con un host che ha questa stessa versione; altrimenti viene inviato il controllo del gioco.</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_REPARATIONS_COMPRESSEES_NOM" Language="it_IT">
+			<Text>Riparazioni di sincronizzazione compresse</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_REPARATIONS_COMPRESSEES_AIDE" Language="it_IT">
+			<Text>Come host, comprime i dati inviati per riparare un giocatore desincronizzato. Ogni riparazione viene verificata all'arrivo: una che non supera la verifica non viene applicata e al suo posto viene richiesta una risincronizzazione completa. Solo per i giocatori con questa stessa versione.</Text>
+		</Row>
 		<Row Tag="LOC_BGD_OPT_UI_CHARGES_NOM" Language="it_IT">
 			<Text>Cariche dei costruttori sulla loro bandiera</Text>
 		</Row>
@@ -484,6 +502,12 @@
 		</Row>
 		<Row Tag="LOC_BGD_OPTION_INDICATEURS_AIDE" Language="it_IT">
 			<Text>Nasconde a tutti i giocatori gli indicatori avanzati di BetterGameExperience: scienza e cultura già investite e costo totale della tecnologia e del civismo in corso (x/y), scienza e cultura conservate in eccedenza (+z), e la produzione conservata dalle città. Disattivata per impostazione predefinita.</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPTION_DELEGATIONS_NOM" Language="it_IT">
+			<Text>Accetta le delegazioni dei compagni (BGE)</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPTION_DELEGATIONS_AIDE" Language="it_IT">
+			<Text>Nelle partite a squadre, una delegazione inviata da un compagno umano viene accettata subito, senza aprire la schermata del leader, per tutti i giocatori che hanno BetterGameExperience. Le delegazioni dell'IA o di altre squadre, e ogni altra richiesta, aprono la schermata come prima. Attivata per impostazione predefinita.</Text>
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_TOUS" Language="it_IT">
 			<Text>Tutti i giocatori hanno BetterGameExperience {1}: correzioni POL attive.</Text>

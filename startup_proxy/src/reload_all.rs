@@ -277,6 +277,7 @@ unsafe fn start(turn: i32, player: i32) -> i32 {
         asked.push(player.to_string());
     }
     let n = note_started(turn);
+    crate::baisse_bits::rechargement_lance();
     let alone = if alone.is_empty() { String::new() } else { format!("; already loading alone: {}", alone.join(", ")) };
     log(&format!("reload: turn {turn}, reload {n} of everyone started for player(s) {}{alone}", asked.join(", ")));
     CAN_START

@@ -15,10 +15,11 @@ use std::sync::Mutex;
 
 #[path = "resynchro_volume_regle.rs"]
 mod regle;
-use regle::{depasse, seuils, Decision, Garde};
+use regle::{depasse, seuils, Decision, Garde, Suites, CONTROLES};
 
 static TOUR: AtomicI32 = AtomicI32::new(-1);
 static GARDE: Mutex<Garde> = Mutex::new(Garde::nouvelle());
+static SUITES: Mutex<Suites> = Mutex::new(Suites::nouvelles());
 /// Pour `partie.lua` : "R|joueur|archives|Ko" ou "P|joueur|archives|Ko|reprise", gardées à travers
 /// le rechargement.
 static ANNONCES: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -31,18 +32,28 @@ fn annoncer(a: String) {
     }
 }
 
+/// Une partie se charge (macos_sync_notes.rs) : ce qui a été réparé avant ne compte plus.
+pub fn nouvelle_partie() {
+    *SUITES.lock().unwrap_or_else(|e| e.into_inner()) = Suites::nouvelles();
+}
+
 /// Fin d'un contrôle de fin de tour traité par l'hôte : `archives` réparées pour `joueur`,
 /// `octets` de deltas.
 pub fn apres_controle(joueur: i32, archives: u32, octets: u64) {
     let cfg = lire().unwrap_or_default();
     let s = seuils(&cfg);
-    if !depasse(&s, octets, archives) {
+    let tour = TOUR.load(Ordering::Relaxed);
+    let suite = SUITES.lock().unwrap_or_else(|e| e.into_inner()).noter(joueur, tour, depasse(&s, octets, archives));
+    if suite == 0 {
         return;
     }
     let ko = octets / 1024;
-    let tour = TOUR.load(Ordering::Relaxed);
     if tour < 0 || !reload::hote_pret(&cfg) {
         log(&format!("resync volume: player {joueur}: {archives} archive(s), {ko} KB repaired; no reload of everyone (turn unknown or reload_all unavailable)"));
+        return;
+    }
+    if suite < CONTROLES {
+        log(&format!("resync volume: player {joueur}: {archives} archive(s), {ko} KB repaired at turn {tour}: the host reloads everyone only if the next check is also over the limit"));
         return;
     }
     let etat = unsafe { reload::etat_pour(tour, joueur) };

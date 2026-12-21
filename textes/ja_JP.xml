@@ -290,6 +290,24 @@
 		<Row Tag="LOC_BGD_OPT_RELECTURE_FIDELE_AIDE" Language="ja_JP">
 			<Text>ホストが同期ずれしたデータを再送したとき、ゲームはホストが書いたとおりに正確に読み直します。ユニットの作戦やAIが追跡するブーストが二重にならず、世界会議の分析は値を保ち、AIの行動ツリーはリンクされたままで、すでにホストと同じデータには手を加えません（完全な再読み込みに至る同期ずれが減ります）。他のプレイヤーがこのバージョンでなくても機能します。</Text>
 		</Row>
+		<Row Tag="LOC_BGD_OPT_CREATION_SUR_PLACE_NOM" Language="ja_JP">
+			<Text>不足オブジェクトを再読み込みなしで修復</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_CREATION_SUR_PLACE_AIDE" Language="ja_JP">
+			<Text>ホストにあるオブジェクト（ユニット、編隊、都市、区域、交易路、モディファイア、AIの作戦、行動ツリー、契約）が自分のゲームにない場合、またはその逆の場合、ゲーム全体を再読み込みする代わりに、それらを作成または削除します。安全にできないときは、通常どおり再読み込みします。Gathering Stormのみ。ホストが対応するバージョンのBGEを使用している場合にのみ有効です。修復が保たれるのは、人間のプレイヤー全員がWindowsでこのバージョンを使用している場合だけです。そうでない場合は、ゲームが再読み込みされるまで同じオブジェクトが何度も現れます。</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_CONTROLE_COMPACT_NOM" Language="ja_JP">
+			<Text>ターン終了時のコンパクトな同期チェック</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_CONTROLE_COMPACT_AIDE" Language="ja_JP">
+			<Text>各ターンの終わりに、同期チェックの表全体（大きなマップでは数百KB）ではなく、短いダイジェストをホストに送ります。違いがあるときは、異なる項目だけをやり取りします。同じバージョンのホストとのみ使われ、それ以外ではゲーム本来のチェックが送られます。</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_REPARATIONS_COMPRESSEES_NOM" Language="ja_JP">
+			<Text>圧縮された同期修復</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPT_REPARATIONS_COMPRESSEES_AIDE" Language="ja_JP">
+			<Text>ホストとして、同期ずれしたプレイヤーを修復するために送るデータを圧縮します。各修復は到着時に検証され、検証に通らないものは適用されず、代わりに完全な再同期が要求されます。同じバージョンのプレイヤーに対してのみ使われます。</Text>
+		</Row>
 		<Row Tag="LOC_BGD_OPT_UI_CHARGES_NOM" Language="ja_JP">
 			<Text>労働者の残り回数を旗に表示</Text>
 		</Row>
@@ -484,6 +502,12 @@
 		</Row>
 		<Row Tag="LOC_BGD_OPTION_INDICATEURS_AIDE" Language="ja_JP">
 			<Text>全プレイヤーに対して BetterGameExperience の詳細インジケーターを非表示にします: 研究中のテクノロジーと社会制度に投入済みの科学力・文化力と総コスト (x/y)、超過分として保持された科学力・文化力 (+z)、都市が蓄えている生産力。既定ではオフ。</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPTION_DELEGATIONS_NOM" Language="ja_JP">
+			<Text>チームメイトの使節を受け入れる（BGE）</Text>
+		</Row>
+		<Row Tag="LOC_BGD_OPTION_DELEGATIONS_AIDE" Language="ja_JP">
+			<Text>チーム戦では、人間のチームメイトが派遣した使節は、BetterGameExperience を導入している全プレイヤーで、指導者画面を開かずにすぐ受け入れられます。AI や他のチームからの使節、その他の要請では、これまでどおり画面が開きます。既定ではオン。</Text>
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_TOUS" Language="ja_JP">
 			<Text>全プレイヤーが BetterGameExperience {1} を使用中: POL 修正は有効です。</Text>

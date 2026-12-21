@@ -11,6 +11,15 @@
 --                                         ouverture du salon, puis notre conclusion du verdict
 --   Civ6Proxy_FixerDeparts(actif, raison) -> the same for the drop protection (see below)
 --   Civ6Proxy_NiveauDeparts()          -> this proxy's drop protection level (version.rs)
+--   Civ6Proxy_NiveauSynchro()          -> this proxy's sync level (synchro_commune.rs), nil without one
+--   Civ6Proxy_FixerSynchro(joueur)     -> the host if it has our sync level: -1 at each lobby opening,
+--                                         partie.lua sets it in game
+--   Civ6Proxy_SynchroCompacteProtocole() -> the compact sync protocol (synchro_compacte.rs), 0 when
+--                                         its hooks are not in: published apart from the version
+--   Civ6Proxy_PolBits()                -> les bits des correctifs POL de ce portage (version.rs,
+--                                         POL_BITS, voir plus bas) ; absente sur un Mac qui
+--                                         n'en pose aucun
+--   Civ6Proxy_FixerPolBits(bits, raison) -> bits lus par le proxy de GameCore avec l'état POL
 --   Civ6Proxy_VersionInstallee()       -> version de ce proxy, même s'il est désactivé (BGE Check)
 --   Civ6Proxy_ExeInconnu()             -> 1 if the game version has no address table: the fixes
 --                                         are not installed, said to everyone on arrival
@@ -43,6 +52,20 @@
 -- token>:<1|0>": 1 if every connected human announces its level with its token, whatever their
 -- version. A machine of that level turns the protection on if the host's token list (BGD_VERDICT)
 -- has its token, as for POL (BGD_DepartsActifs). With POL on, it is on.
+-- Building missing objects in place and comparing city loyalty (synchro_commune.rs) do not change the
+-- simulation and need no verdict: each machine writes its level the same way,
+-- BGD_SYNCHRO = "<level>#<its personal token>", and in game a client turns them on when the host
+-- announces its level (partie.lua). The other players don't matter.
+-- Les correctifs POL que tous les portages n'ont pas ont un bit chacun (proxy/src/version.rs ; le Mac
+-- a ceux de ses portages, à l'essai : startup_proxy/src/macos_pol.rs). Chaque machine écrit à côté de
+-- son annonce BGD_POL_BITS = "<ses bits>#<son jeton personnel>" ; une machine sans Civ6Proxy_PolBits
+-- (un Mac qui n'en pose aucun) n'en écrit pas, et efface celle d'une session précédente. L'hôte
+-- tient BGD_VERDICT_POL_BITS = "<bits>@<son jeton>" : ses bits que chaque humain connecté annonce
+-- aussi, avec une annonce valide de ce salon. Un tel correctif ne s'applique qu'avec les correctifs
+-- POL et son bit dans ce verdict (BGD_PolBitsActifs) : avec un Mac dans le salon, ceux qu'il n'a pas
+-- sont coupés pour tous, les autres correctifs POL restant actifs. Les verdicts ne sont qu'à l'hôte :
+-- un client efface ceux restés dans son emplacement (un swap garde les valeurs de l'emplacement),
+-- qu'une migration d'hôte en partie prendrait pour les siens (partie.lua).
 -- Au démarrage du compte à rebours de lancement, un message dans le chat, pour tous, commençant
 -- par « BGD - » :
 -- - l'hôte : en rouge les joueurs sans le proxy ou d'une autre version, sinon en vert la
@@ -82,11 +105,17 @@ local BGD_CLE_VERDICT = "BGD_VERDICT";
 local BGD_CLE_MEDIAS = "BGD_MEDIAS";
 local BGD_CLE_DEPARTS = "BGD_DEPARTS";
 local BGD_CLE_VERDICT_DEPARTS = "BGD_VERDICT_DEPARTS";
+local BGD_CLE_SYNCHRO = "BGD_SYNCHRO";
+local BGD_CLE_COMPACTE = "BGD_SYNCHRO_COMPACTE";
+local BGD_CLE_POL_BITS = "BGD_POL_BITS";
+local BGD_CLE_VERDICT_POL_BITS = "BGD_VERDICT_POL_BITS";
 
 local BGD = {
 	version = nil,     -- notre version, nil si cette machine n'appliquerait pas les correctifs POL
 	raison = nil,      -- pourquoi, dans ce cas
 	niveau = nil,      -- our drop protection level ("1"...), nil without a version
+	bits = nil,        -- les bits des correctifs POL de ce portage, nil sans version ou sans eux
+	                   -- (un Mac qui n'en pose aucun)
 	jeton = nil,       -- hôte : son jeton de cette ouverture du salon
 	perso = nil,       -- notre jeton de cette ouverture du salon, avec notre identité
 	persoJeton = nil,  -- sa partie tirée au hasard
@@ -310,6 +339,71 @@ local function BGD_DepartsActifs()
 	return jeton == jetonHote and BGD_HoteNousVoit();
 end
 
+-- a ET b, bit à bit, pour deux entiers positifs : ce Lua n'a pas d'opérateur bit à bit.
+local function BGD_EtBits(a, b)
+	local r, poids = 0, 1;
+	while a > 0 and b > 0 do
+		if a % 2 == 1 and b % 2 == 1 then r = r + poids; end
+		a, b, poids = math.floor(a / 2), math.floor(b / 2), poids * 2;
+	end
+	return r;
+end
+
+-- Bits annoncés par un emplacement "<bits>#<jeton personnel>" -> bits, jeton personnel ; nil si la
+-- valeur manque ou n'a pas cette forme.
+local function BGD_LireBits(valeur)
+	if type(valeur) ~= "string" then return nil; end
+	local bits, perso = string.match(valeur, "^(%d+)#([^@#:,]+)$");
+	if bits == nil then return nil; end
+	return tonumber(bits), perso;
+end
+
+-- Verdict des bits "<bits>@<jeton de l'hôte>" -> bits, jeton de l'hôte ; nil si la valeur manque ou
+-- n'a pas cette forme.
+local function BGD_LireVerdictBits(valeur)
+	if type(valeur) ~= "string" then return nil; end
+	local bits, jeton = string.match(valeur, "^(%d+)@([^@#:]*)$");
+	if bits == nil then return nil; end
+	return tonumber(bits), jeton;
+end
+
+local function BGD_FixerPolBits(bits, raison)
+	if Civ6Proxy_FixerPolBits ~= nil then
+		Civ6Proxy_FixerPolBits(bits, raison);
+	end
+end
+
+-- Hôte : nos bits que chaque autre humain connecté annonce aussi, avec une annonce valide de ce salon
+-- et le même jeton personnel. Un humain qui n'annonce pas de bits (un Mac qui n'en pose aucun) n'en a
+-- aucun.
+local function BGD_PolBitsPourTous()
+	local bits = BGD.bits or 0;
+	local occurrences = BGD_Occurrences();
+	for _, id in ipairs(BGD_AutresHumains()) do
+		local version, jeton, perso = BGD_AnnonceDe(id, occurrences);
+		local siens, sPerso = BGD_LireBits(BGD_Valeur(id, BGD_CLE_POL_BITS));
+		if version == nil or jeton ~= BGD.jeton or siens == nil or sPerso ~= perso then return 0; end
+		bits = BGD_EtBits(bits, siens);
+	end
+	return bits;
+end
+
+-- Les bits actifs pour cette partie : avec les correctifs POL seulement, ceux du verdict de l'hôte de
+-- ce salon que cette machine a aussi.
+local function BGD_PolBitsActifs()
+	if BGD.bits == nil or not BGD_PolActifs() then return 0; end
+	local hote = Network.GetGameHostPlayerID();
+	local bits, jeton = BGD_LireVerdictBits(BGD_Valeur(hote, BGD_CLE_VERDICT_POL_BITS));
+	if bits == nil then return 0; end
+	if Network.IsGameHost() then
+		if jeton ~= BGD.jeton then return 0; end
+	else
+		local _, jetonHote = BGD_LireAnnonce(BGD_Valeur(hote, BGD_CLE_VERSION));
+		if jeton ~= jetonHote then return 0; end
+	end
+	return BGD_EtBits(bits, BGD.bits);
+end
+
 -- Les contrôles suivent le verdict et le roster, sans modifier les valeurs de la partie.
 local function BGD_ActualiserOptions()
 	if not BGD.ouvert or ContextPtr:IsHidden() or SetupParameters == nil
@@ -358,6 +452,30 @@ local function BGD_Publier()
 		cfg:SetValue(BGD_CLE_DEPARTS, departs);
 		change = true;
 	end
+	-- Our sync level, the same way. An empty string reads back as nil: without the "or",
+	-- each publication would write it again (see BGD_CLE_MEDIAS).
+	local niveauSynchro = Civ6Proxy_NiveauSynchro ~= nil and Civ6Proxy_NiveauSynchro() or nil;
+	local synchro = (niveauSynchro ~= nil) and (string.format("%d", niveauSynchro) .. "#" .. BGD.perso) or "";
+	if (cfg:GetValue(BGD_CLE_SYNCHRO) or "") ~= synchro then
+		cfg:SetValue(BGD_CLE_SYNCHRO, synchro);
+		change = true;
+	end
+	-- Our compact sync protocol, the same way, read by partie.lua. Apart from the version: a machine
+	-- without it (another exe, a build without it, a Mac) keeps the POL fixes with the others.
+	local protocole = Civ6Proxy_SynchroCompacteProtocole ~= nil and Civ6Proxy_SynchroCompacteProtocole() or 0;
+	local compacte = (protocole ~= nil and protocole > 0) and (string.format("%d", protocole) .. "#" .. BGD.perso) or "";
+	if (cfg:GetValue(BGD_CLE_COMPACTE) or "") ~= compacte then
+		cfg:SetValue(BGD_CLE_COMPACTE, compacte);
+		change = true;
+	end
+	-- Les bits des correctifs POL de notre portage avec notre jeton de ce salon ; "" sans eux
+	-- (un Mac qui n'en pose aucun).
+	-- Même garde que BGD_MEDIAS : une chaîne vide relue donne nil.
+	local bits = (BGD.bits ~= nil) and (string.format("%d", BGD.bits) .. "#" .. BGD.perso) or "";
+	if (cfg:GetValue(BGD_CLE_POL_BITS) or "") ~= bits then
+		cfg:SetValue(BGD_CLE_POL_BITS, bits);
+		change = true;
+	end
 	if Network.IsGameHost() then
 		local sans, autres, jetons = BGD_Bilan();
 		local verdict = BGD.version .. "@" .. jetonHote .. ":"
@@ -371,15 +489,31 @@ local function BGD_Publier()
 			cfg:SetValue(BGD_CLE_VERDICT_DEPARTS, verdictDeparts);
 			change = true;
 		end
+		local verdictBits = string.format("%d", BGD_PolBitsPourTous()) .. "@" .. jetonHote;
+		if cfg:GetValue(BGD_CLE_VERDICT_POL_BITS) ~= verdictBits then
+			cfg:SetValue(BGD_CLE_VERDICT_POL_BITS, verdictBits);
+			change = true;
+		end
+	else
+		-- Client : pas de verdict dans notre emplacement. Un verdict resté de l'hôte qui l'occupait
+		-- avant un swap serait pris pour le nôtre si nous devenions hôte en partie (en-tête).
+		for _, cle in ipairs({ BGD_CLE_VERDICT, BGD_CLE_VERDICT_DEPARTS, BGD_CLE_VERDICT_POL_BITS }) do
+			if (cfg:GetValue(cle) or "") ~= "" then
+				cfg:SetValue(cle, "");
+				change = true;
+			end
+		end
 	end
 	if change then
 		Network.BroadcastPlayerInfo();
 		BGD_Journal("annonce " .. annonce .. (Network.IsGameHost() and (", verdict " .. tostring(cfg:GetValue(BGD_CLE_VERDICT))
-			.. ", drop verdict " .. tostring(cfg:GetValue(BGD_CLE_VERDICT_DEPARTS))) or ""));
+			.. ", drop verdict " .. tostring(cfg:GetValue(BGD_CLE_VERDICT_DEPARTS))
+			.. ", POL bits verdict " .. tostring(cfg:GetValue(BGD_CLE_VERDICT_POL_BITS))) or ""));
 	end
 	-- L'état lu par le proxy de GameCore suit le verdict jusqu'au lancement.
 	Civ6Proxy_FixerPol(BGD_PolActifs() and 1 or 0, "verdict de l'hôte");
 	BGD_FixerDeparts(BGD_DepartsActifs() and 1 or 0, "host verdict");
+	BGD_FixerPolBits(BGD_PolBitsActifs(), "host verdict");
 	BGD_ActualiserOptions();
 end
 
@@ -742,11 +876,16 @@ local function BGD_Ouverture(migration)
 	-- GameCore se charge (première partie) ou que ses réglages changent.
 	Civ6Proxy_FixerPol(0, "ouverture du salon");
 	BGD_FixerDeparts(0, "lobby opened");
+	if Civ6Proxy_FixerSynchro ~= nil then
+		Civ6Proxy_FixerSynchro(-1);
+	end
+	BGD_FixerPolBits(0, "lobby opened");
 	BGD.version, BGD.raison = Civ6Proxy_Version();
 	if BGD.version == nil then
 		BGD_Journal("pas d'annonce : " .. tostring(BGD.raison));
 	end
 	BGD.niveau = (BGD.version ~= nil and Civ6Proxy_NiveauDeparts ~= nil) and string.format("%d", Civ6Proxy_NiveauDeparts()) or nil;
+	BGD.bits = (BGD.version ~= nil and Civ6Proxy_PolBits ~= nil) and Civ6Proxy_PolBits() or nil;
 	BGD.jeton = nil;
 	BGD.perso = nil;
 	BGD.persoJeton = nil;
@@ -934,6 +1073,10 @@ BGD.CFG_MODS_EXCLUS = { ["863cf39b-8e3e-4dd9-aab1-1b4d4a66dabd"] = true };
 
 -- BGE's own game options (option_partie.lua), counted even where Parameters lacks them.
 BGD.CFG_CLES_BGE = { "BGD_DEPART_SIMULTANE", "BGD_INDICATEURS_OFF", "BGD_TEAM_PINGS" };
+-- Newer game options that only act on each machine's own interface: no difference can desync the game.
+-- Left out of the fingerprint: versions without them (0.15.0, 0.16.0) don't count them, and would be
+-- told to join again. A change still takes this machine's "Ready" back.
+BGD.CFG_CLES_INTERFACE = { BGD_DELEGATIONS_EQUIPE = true };
 
 -- Byte order of SQLite's ORDER BY (BINARY), whatever the locale of the script engine.
 local function BGD_OctetsAvant(x, y)
@@ -1001,16 +1144,19 @@ function BGD.ConfigTexte(v, out, profondeur)
 	end
 end
 
--- The settings of this machine, as one text; nil if they cannot be read.
-function BGD.Empreinte()
+-- The settings of this machine, as one text; nil if they cannot be read. `comparee`: those compared
+-- between machines (without BGD.CFG_CLES_INTERFACE).
+function BGD.Empreinte(comparee)
 	local ok, texte = pcall(function()
 		local out = {};
 		for _, c in ipairs(BGD.ConfigCles()) do
-			local v;
-			if c[1] == "Game" then v = GameConfiguration.GetValue(c[2]); else v = MapConfiguration.GetValue(c[2]); end
-			table.insert(out, c[1] .. "." .. c[2] .. "=");
-			BGD.ConfigTexte(v, out, 0);
-			table.insert(out, ";");
+			if not (comparee and BGD.CFG_CLES_INTERFACE[c[2]]) then
+				local v;
+				if c[1] == "Game" then v = GameConfiguration.GetValue(c[2]); else v = MapConfiguration.GetValue(c[2]); end
+				table.insert(out, c[1] .. "." .. c[2] .. "=");
+				BGD.ConfigTexte(v, out, 0);
+				table.insert(out, ";");
+			end
 		end
 		table.insert(out, "ruleset=" .. tostring(GameConfiguration.GetRuleSet ~= nil and GameConfiguration.GetRuleSet()) .. ";");
 		table.insert(out, "script=" .. tostring(MapConfiguration.GetScript ~= nil and MapConfiguration.GetScript()) .. ";");
@@ -1057,7 +1203,7 @@ end
 -- Host: the configuration to everyone again, then its fingerprint, privately to each player.
 function BGD.HoteEnvoieConfig(raison)
 	if not BGD_Concerne() or not Network.IsGameHost() then return; end
-	local texte = BGD.Empreinte();
+	local texte = BGD.Empreinte(true);
 	if texte == nil then return; end
 	BGD.cfgRenvoi = nil;
 	Network.BroadcastGameConfig();
@@ -1078,7 +1224,7 @@ end
 function BGD.ConfigComparer(final)
 	local attente = BGD.cfgAttente;
 	if attente == nil then return; end
-	local texte = BGD.Empreinte();
+	local texte = BGD.Empreinte(true);
 	if texte == nil then
 		BGD.cfgAttente = nil;
 		return;
@@ -1254,6 +1400,9 @@ else
 			end
 			if BGD_DepartsActifs() then
 				BGD_FixerDeparts(1, "host verdict after the countdown");
+			end
+			if BGD_PolBitsActifs() ~= 0 then
+				BGD_FixerPolBits(BGD_PolBitsActifs(), "host verdict after the countdown");
 			end
 		end
 	end));

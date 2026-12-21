@@ -25,6 +25,16 @@ local function check(cond, what)
 	end
 end
 
+-- a ET b bit à bit, comme le proxy (le Lua du jeu n'a pas d'opérateur bit à bit).
+local function EtBits(a, b)
+	local r, poids = 0, 1;
+	while a > 0 and b > 0 do
+		if a % 2 == 1 and b % 2 == 1 then r = r + poids; end
+		a, b, poids = a // 2, b // 2, poids * 2;
+	end
+	return r;
+end
+
 local function NewEvent()
 	local e = { handlers = {} };
 	e.Add = function(h) table.insert(e.handlers, h); end
@@ -112,7 +122,12 @@ local function NewLobby(joueurs, options)
 		env.PlayerConfigurations = setmetatable({}, { __index = function(_, pid)
 			if m.values[pid] == nil then return nil; end
 			return {
-				GetValue = function(_, k) return m.values[pid][k]; end,
+				-- As the game does: an empty string reads back as nil.
+				GetValue = function(_, k)
+					local v = m.values[pid][k];
+					if v == "" then return nil; end
+					return v;
+				end,
 				SetValue = function(_, k, v)
 					assert(pid == id, "une machine n'écrit que sa propre configuration");
 					m.values[pid][k] = v;
@@ -128,7 +143,11 @@ local function NewLobby(joueurs, options)
 			GetGameHostPlayerID = function() return lobby.host; end,
 			GetLocalPlayerID = function() return id; end,
 			IsPlayerConnected = function(pid) return joueurs[pid + 1].absent ~= true; end,
-			BroadcastPlayerInfo = function() Broadcast(id); end,
+			BroadcastPlayerInfo = function()
+				m.envois = (m.envois or 0) + 1;
+				assert(m.envois < 500, "publication en boucle");
+				Broadcast(id);
+			end,
 			SendChat = function(text, target, to)
 				local c = { from = id, to = to, text = text, target = target };
 				table.insert(lobby.tout, c);
@@ -163,6 +182,27 @@ local function NewLobby(joueurs, options)
 				env.Civ6Proxy_NiveauDeparts = function() return j.niveau or 1; end
 				env.Civ6Proxy_FixerDeparts = function(actif) m.departs = (actif == 1); end
 				env.Civ6Proxy_DepartsActifs = function() return m.departs and 1 or 0; end
+			end
+			-- `synchro`: sync level (1 by default), "off": not installed; false: a version without it.
+			if j.synchro ~= false then
+				env.Civ6Proxy_NiveauSynchro = function()
+					if j.synchro == "off" then return nil; end
+					return j.synchro or 1;
+				end
+				env.Civ6Proxy_FixerSynchro = function(joueur) m.synchro = joueur; end
+			end
+			-- `compacte`: compact sync protocol (1 by default), 0: hooks not in; false: a version without it.
+			if j.compacte ~= false then
+				env.Civ6Proxy_SynchroCompacteProtocole = function() return j.compacte or 1; end
+			end
+			-- `bits`: the POL bits of the player's port (version.rs POL_BITS), 31 by default (Windows);
+			-- false for a Mac, which has none of these fixes and none of their natives.
+			local portage = (j.bits == nil) and 31 or j.bits;
+			if portage ~= false then
+				m.portage = portage;
+				env.Civ6Proxy_PolBits = function() return portage; end
+				env.Civ6Proxy_FixerPolBits = function(b) m.polBits = EtBits(math.tointeger(b) or 0, portage); end
+				env.Civ6Proxy_PolBitsActifs = function() return m.pol and (m.polBits or 0) or 0; end
 			end
 			env.Civ6Proxy_Jeton = function() lobby.tokens = lobby.tokens + 1; return "j" .. lobby.tokens; end
 			env.Civ6Proxy_Journal = function(t) m.log = (m.log or "") .. t .. "\n"; end
@@ -603,6 +643,42 @@ do
 	hote.events.PlayerInfoChanged.Fire(2);
 	check(#l.chat == 2 and LastChat(l):find("^%[COLOR_RED%]BGE %- Léo: joined without BetterGameExperience"), "message de l'hôte : " .. LastChat(l));
 	check(Pol(l, 0) == "actifs", "l'état ne change pas en pleine partie");
+end
+
+-- The host can reload everyone (reload_all): the POL bits are lowered for everyone at that reload.
+-- `n.baisses` counts the requests (Civ6Proxy_BaisserBitsPol).
+local function Recharge(l, peut)
+	local hote = l.machines[l.host];
+	local n = { baisses = 0 };
+	hote.env.Civ6Proxy_ReloadAllReady = function() return peut == false and 0 or 1; end
+	hote.env.Civ6Proxy_BaisserBitsPol = function() n.baisses = n.baisses + 1; return 1; end
+	return n;
+end
+
+-- The load screen of a machine in game (a reload of everyone), with its copy of the configurations.
+local function ChargerPartie(l, m)
+	local ev = NewEvent();
+	local env = setmetatable({
+		Events = { LoadScreenContentReady = ev, LoadScreenClose = NewEvent() },
+		GameConfiguration = {
+			IsNetworkMultiplayer = function() return true; end,
+			IsHotseat = function() return false; end,
+			IsPlayByCloud = function() return false; end,
+		},
+		Network = { GetLocalPlayerID = function() return m.id; end, GetGameHostPlayerID = function() return l.host; end },
+		PlayerConfigurations = setmetatable({}, { __index = function(_, pid)
+			local v = m.values[pid];
+			return v and { GetValue = function(_, k) return v[k]; end };
+		end }),
+		Civ6Proxy_FixerPol = function(a) m.pol = (a == 1); end,
+		Civ6Proxy_FixerDeparts = function(a) m.departs = (a == 1); end,
+		Civ6Proxy_NiveauDeparts = function() return 1; end,
+		-- The machine's own bits native (none on a Mac without bits).
+		Civ6Proxy_FixerPolBits = m.env.Civ6Proxy_FixerPolBits,
+		Civ6Proxy_Journal = function(t) m.log = (m.log or "") .. t .. "\n"; end,
+	}, { __index = _G });
+	assert(load(CHARGEMENT, "=chargement.lua", "t", env))();
+	ev.Fire();
 end
 
 -- 15. Correctifs POL coupés pour la partie : l'arrivée d'un joueur sans proxy ne change rien.
@@ -1468,6 +1544,447 @@ do
 	l.machines[0].departs = false;
 	Charger(l.machines[0]);
 	check(Departs(l, 0), "host at load: on (its own drop verdict)");
+end
+
+-- Sync level 1. In game, on for each client of a host of the same level, whatever the BGE versions; the
+-- lobby and the host turn nothing on.
+local function EnPartie(lobby, id)
+	local m = lobby.machines[id];
+	m.env.Civ6Proxy_PolActifs = m.env.Civ6Proxy_PolActifs or function() return m.pol and 1 or 0; end
+	m.synchro = nil;
+	assert(load(PARTIE, "=partie.lua", "t", m.env))();
+	return m.synchro;
+end
+local function Lancee(joueurs, options)
+	local l = NewLobby(joueurs, options);
+	l.open();
+	l.countdown();
+	Lancer(l);
+	return l;
+end
+do
+	local l = NewLobby({ { nom = "Hôte", version = "0.2.0" }, { nom = "Bob", version = "0.3.0" }, { nom = "Zoé" }, { nom = "IA", ia = true, proxy = false } });
+	l.open();
+	check(tostring(l.machines[1].values[0].BGD_SYNCHRO):match("^1#.+$") ~= nil, "sync level announced by the host");
+	check(l.machines[1].values[0].BGD_SYNCHRO_COMPACTE == "1#" .. tostring(l.machines[1].values[0].BGD_VERSION):match("#(.*)$"),
+		"compact protocol announced with the token of the announcement");
+	for id = 0, 2 do
+		check(l.machines[id].synchro == -1, "lobby, machine " .. id .. ": off");
+	end
+	l.countdown();
+	Lancer(l);
+	check(EnPartie(l, 0) == -1, "the host turns nothing on");
+	check(EnPartie(l, 1) == 0 and EnPartie(l, 2) == 0, "same level, other versions: on (the AI does not count)");
+	l.machines[1].synchro = nil;
+	l.machines[1].events.LoadScreenClose.Fire();
+	check(l.machines[1].synchro == 0, "end of load: on");
+end
+
+-- Sync level 2. Off with a host without BGE, of a version without the level, of another level, or
+-- without it installed; off on such a client's own machine only.
+do
+	for _, sans in ipairs({
+		{ nom = "Léo", proxy = false }, { nom = "Léo", synchro = false }, { nom = "Léo", synchro = 2 },
+		{ nom = "Léo", synchro = "off" }, { nom = "Léo", indispo = "actif=off" },
+		{ nom = "Léo", proxy = false, ia = true, observer = true },
+	}) do
+		local quoi = tostring(sans.proxy) .. "/" .. tostring(sans.synchro) .. "/" .. tostring(sans.indispo);
+		local l = Lancee({ { nom = "Hôte" }, { nom = "Bob" }, sans });
+		check(EnPartie(l, 1) == 0, "another client without it: on (" .. quoi .. ")");
+		if sans.proxy ~= false and sans.synchro ~= false and not sans.indispo then
+			check(EnPartie(l, 2) == -1, "client without it: off on its own machine (" .. quoi .. ")");
+		end
+		if not sans.observer then
+			local o = Lancee({ sans, { nom = "Bob" }, { nom = "Zoé" } });
+			check(EnPartie(o, 1) == -1 and EnPartie(o, 2) == -1, "host without it: off (" .. quoi .. ")");
+		end
+	end
+	local v = Lancee({ { nom = "Hôte" }, { nom = "Bob" }, { nom = "Léo", synchro = false } });
+	EnPartie(v, 2);
+	check(v.machines[2].synchro == nil, "version without it: nothing set");
+	local o = Lancee({ { nom = "Hôte" }, { nom = "Bob" }, { nom = "Obs", observer = true } }, { pings = true });
+	check(EnPartie(o, 1) == 0, "observer with it: on");
+end
+
+-- Sync level 3. A player without it who joins or leaves in game changes nothing; a change of the host
+-- that no event tells is seen at the next turn.
+do
+	local joueurs = { { nom = "Hôte" }, { nom = "Bob" }, { nom = "Léo", proxy = false, absent = true } };
+	local l = Lancee(joueurs);
+	local bob = l.machines[1];
+	check(EnPartie(l, 1) == 0, "without Léo: on");
+	joueurs[3].absent = false;
+	bob.events.MultiplayerPlayerConnected.Fire(2);
+	check(bob.synchro == 0, "Léo joins: still on");
+	joueurs[3].absent = true;
+	bob.events.MultiplayerPostPlayerDisconnected.Fire(2);
+	check(bob.synchro == 0, "Léo leaves: still on");
+	bob.values[0].BGD_SYNCHRO = nil;
+	bob.events.TurnBegin.Fire(5);
+	check(bob.synchro == -1, "host's level gone: off at the next turn");
+end
+
+-- Sync level 4. An empty level is written once: the game reads back an empty string as nil.
+do
+	local l = NewLobby({ { nom = "Hôte", synchro = "off" }, { nom = "Bob", synchro = "off" } });
+	l.open();
+	local avant = l.machines[0].envois;
+	l.machines[0].events.PlayerInfoChanged.Fire(0);
+	l.machines[0].events.PlayerInfoChanged.Fire(1);
+	check(l.machines[0].envois == avant, "empty level: not published again (" .. avant .. ", " .. l.machines[0].envois .. ")");
+end
+
+-- Sync level 5. Values that do not count: of a saved game, with another personal token, of a host
+-- that does not list this client, of another game.
+do
+	local function Cas(quoi, change, attendu)
+		local l = Lancee({ { nom = "Hôte" }, { nom = "Bob" }, { nom = "Zoé" } });
+		local v = l.machines[1].values;
+		change(v[0], v[1], v[2]);
+		check(EnPartie(l, 1) == attendu, quoi .. ": " .. tostring(l.machines[1].synchro));
+	end
+	Cas("untouched", function() end, 0);
+	Cas("host's level with another token", function(h) h.BGD_SYNCHRO = "1#autre"; end, -1);
+	Cas("another client's level with another token", function(_, _, z) z.BGD_SYNCHRO = "1#autre"; end, 0);
+	Cas("another client's announcement of another game", function(_, _, z) z.BGD_VERSION = z.BGD_VERSION:gsub("@[^#]*#", "@autre#"); end, 0);
+	Cas("our announcement of another game", function(_, c) c.BGD_VERSION = c.BGD_VERSION:gsub("@[^#]*#", "@autre#"); end, -1);
+	Cas("host without an announcement", function(h) h.BGD_VERSION = nil; end, -1);
+	Cas("verdict of another game", function(h) h.BGD_VERDICT = h.BGD_VERDICT:gsub("@[^:]+:", "@autre:"); end, -1);
+	Cas("not listed by the host", function(h) h.BGD_VERDICT = h.BGD_VERDICT:gsub(":([01]):.*$", ":%1:autre"); end, -1);
+	Cas("client without an announcement", function(_, c) c.BGD_VERSION = nil; end, -1);
+	Cas("no verdict", function(h) h.BGD_VERDICT = nil; end, -1);
+	Cas("level with text", function(h) h.BGD_SYNCHRO = "x" .. h.BGD_SYNCHRO; end, -1);
+	-- A seat that kept the announcement of the player who left it, now played by someone without BGE.
+	Cas("announcement left on the host's seat", function(h) h.NETWORK_NAME = "Léo@76561"; end, -1);
+	Cas("announcement left on another seat", function(_, _, z) z.NETWORK_NAME = "Léo@76561"; end, 0);
+	-- Everything the host wrote in an earlier game, now played by someone without BGE.
+	local l = Lancee({ { nom = "Hôte", proxy = false }, { nom = "Bob" } },
+		{ valeurs = { [0] = { BGD_VERSION = "0.1.0@ancien#vieux", BGD_SYNCHRO = "1#vieux", BGD_VERDICT = "0.1.0@ancien:1:vieux,vieux2" } } });
+	check(EnPartie(l, 1) == -1, "values of a saved game: " .. tostring(l.machines[1].synchro));
+end
+
+-- Sync level 6. Host migration: off until the new host has taken the verdict over, then on; the client
+-- that becomes the host turns it off.
+do
+	local joueurs = { { nom = "Hôte" }, { nom = "Bob" }, { nom = "Zoé" } };
+	local l = Lancee(joueurs);
+	check(EnPartie(l, 1) == 0 and EnPartie(l, 2) == 0, "both on with the first host");
+	l.host = 1;
+	joueurs[1].absent = true;
+	local z = l.machines[2];
+	z.events.MultiplayerHostMigrated.Fire(1);
+	check(z.synchro == -1, "new host, verdict not taken over yet: " .. tostring(z.synchro));
+	l.machines[1].events.MultiplayerHostMigrated.Fire(1);
+	check(z.synchro == 1, "verdict taken over: on with the new host (" .. tostring(z.synchro) .. ")");
+	check(l.machines[1].synchro == -1, "the new host: off");
+end
+-- The compact sync protocol is announced apart from the version: a machine whose hooks are not in,
+-- or a build of the same version without them, announces none and keeps the POL fixes.
+do
+	local l = Lancee({ { nom = "Hôte" }, { nom = "Bob", compacte = 0 }, { nom = "Zoé", compacte = false } });
+	for id = 0, 2 do
+		check(l.machines[id].pol == true, "compact protocol, machine " .. id .. ": POL on");
+	end
+	check(tostring(l.machines[0].values[0].BGD_SYNCHRO_COMPACTE):match("^1#.+$") ~= nil, "host: protocol announced");
+	check(l.machines[0].values[1].BGD_SYNCHRO_COMPACTE == nil, "hooks not in: no protocol");
+	check(l.machines[0].values[2].BGD_SYNCHRO_COMPACTE == nil, "build without it: no protocol");
+end
+
+-- POL bits of a machine as the GameCore proxy reads them (BgdPolBits): none without POL.
+local function Bits(lobby, id)
+	local m = lobby.machines[id];
+	return (m.pol == true) and (m.polBits or 0) or 0;
+end
+
+local function VerdictBits(lobby)
+	return lobby.machines[lobby.host].values[lobby.host].BGD_VERDICT_POL_BITS;
+end
+
+local function JetonHote(lobby)
+	return lobby.machines[lobby.host].values[lobby.host].BGD_VERSION:match("@(.-)#");
+end
+
+-- The in-game relay on machine `id`, which becomes host.
+local function Migrer(l, id)
+	local m = l.machines[id];
+	m.env.Civ6Proxy_PolActifs = function() return m.pol and 1 or 0; end
+	assert(load(PARTIE, "=partie.lua", "t", m.env))();
+	l.host = id;
+	m.events.MultiplayerHostMigrated.Fire(id);
+	return m;
+end
+
+-- POL bits 1. Only PCs: the host's bits verdict has every bit, each machine announces its bits with
+-- its token, and keeps them through the countdown.
+do
+	local l = NewLobby({ { nom = "Hôte" }, { nom = "Bob" }, { nom = "Zoé" } });
+	l.open();
+	check(VerdictBits(l) == "31@" .. JetonHote(l), "PCs only: bits verdict 31 (" .. tostring(VerdictBits(l)) .. ")");
+	for id = 0, 2 do
+		local perso = l.machines[id].values[id].BGD_VERSION:match("#(.*)$");
+		check(l.machines[id].values[id].BGD_POL_BITS == "31#" .. perso, "machine " .. id .. ": announces its bits with its token");
+	end
+	l.countdown();
+	for id = 0, 2 do check(Bits(l, id) == 31, "PCs only: machine " .. id .. " bits 31"); end
+	check(l.machines[0].log:find("POL bits verdict 31@" .. JetonHote(l), 1, true) ~= nil, "host: verdict logged");
+end
+
+-- POL bits 2. A Mac client: POL on for everyone, no bit for anyone.
+do
+	local l = NewLobby({ { nom = "Hôte" }, { nom = "Mac", bits = false }, { nom = "Zoé" } });
+	l.open();
+	check(l.actif() == "1", "Mac client: POL verdict 1");
+	check(VerdictBits(l) == "0@" .. JetonHote(l), "Mac client: bits verdict 0 (" .. tostring(VerdictBits(l)) .. ")");
+	check(l.machines[1].values[1].BGD_POL_BITS == nil, "the Mac announces no bits");
+	l.countdown();
+	for id = 0, 2 do
+		check(Pol(l, id) == "actifs", "Mac client: machine " .. id .. " POL on");
+		check(Bits(l, id) == 0, "Mac client: machine " .. id .. " no bit");
+	end
+end
+
+-- POL bits 3. A Mac host: it writes a bits verdict 0, the PCs have none.
+do
+	local l = NewLobby({ { nom = "Mac", bits = false }, { nom = "Bob" }, { nom = "Zoé" } });
+	l.open();
+	check(l.actif() == "1", "Mac host: POL verdict 1");
+	check(VerdictBits(l) == "0@" .. JetonHote(l), "Mac host: bits verdict 0 (" .. tostring(VerdictBits(l)) .. ")");
+	l.countdown();
+	for id = 1, 2 do check(Pol(l, id) == "actifs" and Bits(l, id) == 0, "Mac host: PC " .. id .. " POL on, no bit"); end
+end
+
+-- POL bits 4. Ports with some of the fixes: the verdict keeps the bits every human has.
+do
+	local l = NewLobby({ { nom = "Hôte" }, { nom = "Port A", bits = 5 }, { nom = "Zoé" } });
+	l.open();
+	check(VerdictBits(l) == "5@" .. JetonHote(l), "port with bits 5: verdict 5 (" .. tostring(VerdictBits(l)) .. ")");
+	l.countdown();
+	for id = 0, 2 do check(Bits(l, id) == 5, "port with bits 5: machine " .. id .. " bits 5"); end
+	local o = NewLobby({ { nom = "Port A", bits = 5 }, { nom = "Port B", bits = 6 }, { nom = "Zoé" } });
+	o.open();
+	check(VerdictBits(o) == "4@" .. JetonHote(o), "bits 5 and 6: verdict 4 (" .. tostring(VerdictBits(o)) .. ")");
+	o.countdown();
+	for id = 0, 2 do check(Bits(o, id) == 4, "bits 5 and 6: machine " .. id .. " bits 4"); end
+end
+
+-- POL bits 5. POL off (a player without the proxy): no bit, whatever the bits verdict.
+do
+	local l = NewLobby({ { nom = "Hôte" }, { nom = "Bob", proxy = false }, { nom = "Zoé" } });
+	l.open();
+	l.countdown();
+	for id = 0, 2, 2 do check(Bits(l, id) == 0, "POL off: machine " .. id .. " no bit"); end
+end
+
+-- POL bits 6. Values of a previous session: a Mac's slot still holds a PC's bits announcement, and a
+-- client's slot holds host verdicts (a swap with the host leaves them). Each client clears them.
+do
+	local vieux = { BGD_POL_BITS = "31#vieux~1", BGD_VERDICT = "0.1.0@vieux:1:", BGD_VERDICT_DEPARTS = "1@vieux:1", BGD_VERDICT_POL_BITS = "31@vieux" };
+	local l = NewLobby({ { nom = "Hôte" }, { nom = "Mac", bits = false }, { nom = "Bob" } },
+		{ valeurs = { [1] = vieux, [2] = { BGD_VERDICT = "0.1.0@vieux:1:", BGD_VERDICT_POL_BITS = "31@vieux" } } });
+	l.open();
+	check(l.machines[1].values[1].BGD_POL_BITS == "", "saved bits announcement cleared by the Mac");
+	check(VerdictBits(l) == "0@" .. JetonHote(l), "saved announcement: bits verdict 0");
+	for id = 1, 2 do
+		for _, cle in ipairs({ "BGD_VERDICT", "BGD_VERDICT_DEPARTS", "BGD_VERDICT_POL_BITS" }) do
+			local v = l.machines[0].values[id][cle];
+			check(v == nil or v == "", "client " .. id .. ": " .. cle .. " cleared, the host sees " .. tostring(v));
+		end
+	end
+	check(l.actif() == "1", "cleared verdicts: POL verdict still 1");
+end
+
+-- POL bits 7. The host's last bits verdict reaches a client after its lobby was hidden, or during
+-- the load. Hidden lobby: raised only. Load screen: set to the host's last verdict, up or down.
+-- Local games: every bit of the port.
+do
+	local l = NewLobby({ { nom = "Hôte" }, { nom = "Bob" } });
+	l.open();
+	local b = l.machines[1];
+	local final = b.values[0].BGD_VERDICT_POL_BITS;
+	b.values[0].BGD_VERDICT_POL_BITS = final:gsub("^%d+", "0");
+	b.events.PlayerInfoChanged.Fire(0);
+	l.countdown();
+	check(Bits(l, 1) == 0, "bits verdict 0 at the countdown: no bit");
+	b.cache = true;
+	b.values[0].BGD_VERDICT_POL_BITS = final;
+	b.events.PlayerInfoChanged.Fire(0);
+	check(Bits(l, 1) == 31, "bits verdict arriving while the lobby is hidden: 31");
+	local function Charger(m, reseau, natives)
+		local ev = NewEvent();
+		local env = setmetatable({
+			Events = { LoadScreenContentReady = ev, LoadScreenClose = NewEvent() },
+			GameConfiguration = {
+				IsNetworkMultiplayer = function() return reseau ~= false; end,
+				IsHotseat = function() return false; end,
+				IsPlayByCloud = function() return false; end,
+			},
+			Network = { GetLocalPlayerID = function() return m.id; end, GetGameHostPlayerID = function() return l.host; end },
+			PlayerConfigurations = setmetatable({}, { __index = function(_, pid)
+				local v = m.values[pid];
+				return v and { GetValue = function(_, k) return v[k]; end };
+			end }),
+			Civ6Proxy_FixerPol = function(a) m.pol = (a == 1); end,
+			Civ6Proxy_Journal = function(t) m.log = (m.log or "") .. t .. "\n"; end,
+		}, { __index = _G });
+		if natives ~= false then
+			env.Civ6Proxy_PolBits = function() return 31; end
+			env.Civ6Proxy_FixerPolBits = function(a) m.polBits = EtBits(math.tointeger(a) or 0, 31); end
+		end
+		assert(load(CHARGEMENT, "=chargement.lua", "t", env))();
+		ev.Fire();
+	end
+	b.polBits = 0;
+	Charger(b);
+	check(Bits(l, 1) == 31, "at load: bits 31 (launch data)");
+	check(b.log:find("load: POL bits 31 (launch data)", 1, true) ~= nil, "decision at load logged");
+	-- A player connected during the launch: the host lowered its verdict after the countdown.
+	b.values[0].BGD_VERDICT_POL_BITS = final:gsub("^%d+", "4");
+	Charger(b);
+	check(Bits(l, 1) == 4, "at load, bits verdict lowered after the countdown: lowered (" .. tostring(Bits(l, 1)) .. ")");
+	check(b.log:find("load: POL bits 4 (launch data)", 1, true) ~= nil, "lowered bits logged");
+	b.values[0].BGD_VERDICT_POL_BITS = "0@autre";
+	Charger(b);
+	check(Bits(l, 1) == 4, "at load, bits verdict of another lobby: unchanged");
+	b.values[0].BGD_VERDICT_POL_BITS = final;
+	b.pol = false;
+	Charger(b, true, false);
+	check(b.pol == true and Bits(l, 1) == 4, "at load, a Mac (no native): POL on, no error");
+	b.pol, b.polBits = false, 0;
+	Charger(b, false);
+	check(Bits(l, 1) == 31, "local game: every bit of the port");
+end
+
+-- POL bits 8. Host migration in game: the new host takes its bits verdict over from its own state,
+-- and a player joining after it gets them. A Mac that becomes host writes 0.
+do
+	local l = NewLobby({ { nom = "Hôte" }, { nom = "Bob" }, { nom = "Zoé" } });
+	l.open();
+	l.countdown();
+	Lancer(l);
+	local bob = Migrer(l, 1);
+	local jh = bob.values[1].BGD_VERSION:match("@(.-)#");
+	check(bob.values[1].BGD_VERDICT_POL_BITS == "31@" .. jh, "new host: bits verdict taken over (" .. tostring(bob.values[1].BGD_VERDICT_POL_BITS) .. ")");
+	local z = l.machines[2];
+	z.cache = false;
+	z.polBits = 0;
+	z.luaEvents.JoiningRoom_ShowStagingRoom.Fire();
+	check(Bits(l, 2) == 31, "player joining after the migration: bits 31");
+	-- A Mac in the game: no bit at launch, taken over as 0; the Mac as host writes 0 too.
+	local o = NewLobby({ { nom = "Hôte" }, { nom = "Bob" }, { nom = "Mac", bits = false } });
+	o.open();
+	o.countdown();
+	Lancer(o);
+	local b = Migrer(o, 1);
+	check(tostring(b.values[1].BGD_VERDICT_POL_BITS):find("^0@") ~= nil and Bits(o, 1) == 0, "Mac in the game: taken over as 0");
+	local mac = Migrer(o, 2);
+	check(mac.values[2].BGD_VERDICT_POL_BITS == "0@" .. mac.values[2].BGD_VERSION:match("@(.-)#"), "Mac new host: bits verdict 0 (" .. tostring(mac.values[2].BGD_VERDICT_POL_BITS) .. ")");
+	check(mac.values[2].BGD_VERDICT ~= nil, "Mac new host: POL verdict taken over");
+end
+
+-- POL bits 9. A bits verdict in a slot that disagrees with the game (left from another host, or
+-- from an older version that did not clear it): the new host writes its own bits again, once.
+do
+	local l = NewLobby({ { nom = "Hôte" }, { nom = "Bob" }, { nom = "Mac", bits = false } });
+	l.open();
+	l.countdown();
+	Lancer(l);
+	local bob = l.machines[1];
+	local jh = bob.values[1].BGD_VERSION:match("@(.-)#");
+	bob.values[1].BGD_VERDICT = "0.1.0@" .. jh .. ":1:";
+	bob.values[1].BGD_VERDICT_POL_BITS = "31@" .. jh;
+	Migrer(l, 1);
+	check(bob.values[1].BGD_VERDICT_POL_BITS == "0@" .. jh, "stale bits verdict 31 written again as 0 (" .. tostring(bob.values[1].BGD_VERDICT_POL_BITS) .. ")");
+	local _, n = (bob.log or ""):gsub("POL bits verdict written from our own state", "");
+	check(n == 1, "written once and logged once (" .. n .. ")");
+	bob.events.PlayerInfoChanged.Fire(0);
+	local _, n2 = (bob.log or ""):gsub("POL bits verdict written from our own state", "");
+	check(n2 == 1, "no new line while it agrees");
+	check(not (bob.log or ""):find("taken over as the new host", 1, true), "the POL verdict was not taken over");
+	-- The old host comes back: no bit, like everyone.
+	local h = l.machines[0];
+	h.cache = false;
+	h.polBits = 0;
+	h.luaEvents.JoiningRoom_ShowStagingRoom.Fire();
+	check(Bits(l, 0) == 0, "old host back: no bit, like the others");
+end
+
+-- POL bits 10. In game, a port with fewer bits (5) joins: once it is ready, the host lowers the bits
+-- verdict to 5, sends it and asks once for a reload of everyone that lowers the bits; POL stays on.
+-- At that reload every machine takes 5, and the host's new relay leaves the verdict as it is.
+do
+	local joueurs = { { nom = "Hôte" }, { nom = "Bob" }, { nom = "Port A", bits = 5, absent = true } };
+	local l = NewLobby(joueurs);
+	l.open();
+	l.countdown();
+	Lancer(l);
+	local n = Recharge(l);
+	local hote, port = l.machines[0], l.machines[2];
+	local jh = JetonHote(l);
+	check(VerdictBits(l) == "31@" .. jh, "bits 10: verdict 31 at launch (" .. tostring(VerdictBits(l)) .. ")");
+	joueurs[3].absent = false;
+	port.cache = false;
+	port.luaEvents.JoiningRoom_ShowStagingRoom.Fire();
+	hote.events.PlayerInfoChanged.Fire(2);
+	check(VerdictBits(l) == "31@" .. jh and n.baisses == 0, "bits 10: not ready yet: nothing");
+	joueurs[3].pret = true;
+	hote.events.PlayerInfoChanged.Fire(2);
+	check(VerdictBits(l) == "5@" .. jh, "bits 10: verdict lowered to 5 (" .. tostring(VerdictBits(l)) .. ")");
+	check(l.machines[1].values[0].BGD_VERDICT_POL_BITS == "5@" .. jh, "bits 10: lowered verdict sent to the others");
+	check(l.actif() == "1" and Pol(l, 0) == "actifs", "bits 10: POL stays on");
+	check(n.baisses == 1, "bits 10: reload asked once to lower the bits (" .. n.baisses .. ")");
+	check(hote.log:find("POL bits verdict lowered to 5@" .. jh .. " for player 2 (5)", 1, true) ~= nil, "bits 10: logged");
+	check(Bits(l, 0) == 31 and Bits(l, 2) == 5, "bits 10: until the reload, the host keeps 31 and the port has 5");
+	hote.events.PlayerInfoChanged.Fire(1);
+	check(n.baisses == 1 and VerdictBits(l) == "5@" .. jh, "bits 10: asked once, the host does not write its own 31 back");
+	for id = 0, 2 do
+		ChargerPartie(l, l.machines[id]);
+		check(Bits(l, id) == 5, "bits 10: machine " .. id .. " bits 5 after the reload (" .. Bits(l, id) .. ")");
+	end
+	-- The host's game interface is loaded again with the game: a new relay (the old one stays
+	-- registered here, which only adds its own check).
+	assert(load(PARTIE, "=partie.lua", "t", hote.env))();
+	hote.events.PlayerInfoChanged.Fire(2);
+	check(n.baisses == 1 and VerdictBits(l) == "5@" .. jh, "bits 10: nothing more after the reload");
+	check(not hote.log:find("POL bits verdict written from our own state", 1, true), "bits 10: the verdict agrees with the host after the reload");
+end
+
+-- POL bits 11. A Mac without bits joins and the host cannot reload everyone: the verdict stays at
+-- 31, logged once (its game will desync, as for a player without BGE). The same with a player of
+-- another version connected, whose reload of everyone may not keep its check.
+do
+	local joueurs = { { nom = "Hôte" }, { nom = "Bob" }, { nom = "Mac", bits = false, absent = true } };
+	local l = NewLobby(joueurs);
+	l.open();
+	l.countdown();
+	Lancer(l);
+	local n = Recharge(l, false);
+	local hote = l.machines[0];
+	local jh = JetonHote(l);
+	joueurs[3].absent, joueurs[3].pret = false, true;
+	l.machines[2].cache = false;
+	l.machines[2].luaEvents.JoiningRoom_ShowStagingRoom.Fire();
+	hote.events.PlayerInfoChanged.Fire(2);
+	hote.events.PlayerInfoChanged.Fire(2);
+	check(VerdictBits(l) == "31@" .. jh and n.baisses == 0, "bits 11: verdict left at 31, no reload (" .. tostring(VerdictBits(l)) .. ")");
+	local _, lignes = hote.log:gsub("POL bits left at 31 although player 2 %(0%) lack some", "");
+	check(lignes == 1, "bits 11: logged once (" .. lignes .. ")");
+	check(l.actif() == "1", "bits 11: POL stays on");
+	local autres = { { nom = "Hôte", version = "0.2.0" }, { nom = "Bob", version = "0.2.0" },
+		{ nom = "Léo", version = "0.1.0", absent = true }, { nom = "Port A", version = "0.2.0", bits = 5, absent = true } };
+	local o = NewLobby(autres);
+	o.open();
+	o.countdown();
+	Lancer(o);
+	local m = Recharge(o);
+	for id = 2, 3 do
+		autres[id + 1].absent, autres[id + 1].pret = false, true;
+		o.machines[id].cache = false;
+		o.machines[id].luaEvents.JoiningRoom_ShowStagingRoom.Fire();
+	end
+	o.machines[0].events.PlayerInfoChanged.Fire(3);
+	check(m.baisses == 0 and VerdictBits(o) == "31@" .. JetonHote(o), "bits 11: no reload while a player of another version is connected ("
+		.. m.baisses .. ", " .. tostring(VerdictBits(o)) .. ")");
+	check(o.machines[0].log:find("POL bits left at 31 although player 3 (5) lack some", 1, true) ~= nil, "bits 11: logged with another version");
 end
 
 if failures > 0 then

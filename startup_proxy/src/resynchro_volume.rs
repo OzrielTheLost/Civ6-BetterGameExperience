@@ -10,15 +10,20 @@
 //! seul côté. Un joueur sain reçoit 3 à 16 Ko par contrôle, et au plus une dizaine d'archives.
 //!
 //! **Seuils** (`rollover_proxy.cfg`, lus à chaque contrôle) : `resynchro_volume_ko=500` (Ko de deltas
-//! envoyés au joueur à un contrôle) ou `resynchro_volume_archives=30` (archives réparées). Un seul
-//! contrôle suffit : un gros delta ne se stabilise pas, autant ne pas perdre de tour.
+//! envoyés au joueur à un contrôle) ou `resynchro_volume_archives=30` (archives réparées).
 //! `resynchro_volume=off` coupe tout. Le volume est mesuré par `sync_notes` (taille de chaque delta
 //! que le gestionnaire de l'hôte copie dans la réparation).
 //!
+//! **Deux contrôles de suite** : une grosse réparation qui a marché est suivie d'un petit contrôle, et
+//! personne ne recharge. Seul un dépassement au contrôle suivant du même joueur dit qu'elle ne converge
+//! pas. Un contrôle sous les seuils, une partie chargée ou plus de [`ECART`] tours entre les deux
+//! remettent le compte à zéro.
+//!
 //! **Garde-fou** : au plus un rechargement de tout le monde par ce chemin tous les [`PERIODE`]
-//! tours. Un nouveau dépassement pendant la période (le contrôle de la partie rechargée compris) ne
-//! recharge rien : la période devient une pause, annoncée une fois dans le chat avec le tour de
-//! reprise. Si un chargement recréait lui-même la divergence, on ne rechargerait donc pas en boucle.
+//! tours. Deux nouveaux dépassements de suite pendant la période ne rechargent rien : la période
+//! devient une pause, annoncée une fois dans le chat avec le tour de reprise. Le compte repart de zéro
+//! au chargement : le premier gros contrôle de la partie rechargée n'est qu'un premier dépassement.
+//! Si un chargement recréait lui-même la divergence, on ne rechargerait donc pas en boucle.
 //! Un rechargement déjà en cours (un autre joueur, ou le chemin des objets d'un seul côté) n'est ni
 //! compté ni gêné. Pas de rechargement non plus au tour où un joueur est parti (BGE-9AAB65,
 //! `reload_all::note_left`) : le contrôle tardif d'un client qui n'avait pas encore vu le départ
@@ -38,6 +43,7 @@ pub use regle::*;
 
 static TOUR: AtomicI32 = AtomicI32::new(-1);
 static GARDE: Mutex<Garde> = Mutex::new(Garde::nouvelle());
+static SUITES: Mutex<Suites> = Mutex::new(Suites::nouvelles());
 /// Pour `partie.lua` : "R|joueur|archives|Ko" (rechargement lancé) ou "P|joueur|archives|Ko|reprise".
 /// Gardées à travers le rechargement (le Lua de la partie rechargée les lit).
 static ANNONCES: Mutex<Vec<String>> = Mutex::new(Vec::new());
@@ -50,18 +56,28 @@ fn annoncer(a: String) {
     }
 }
 
+/// Une partie se charge (`sync_notes`) : ce qui a été réparé avant ne compte plus.
+pub fn nouvelle_partie() {
+    *SUITES.lock().unwrap_or_else(|e| e.into_inner()) = Suites::nouvelles();
+}
+
 /// Fin d'un contrôle de fin de tour traité par l'hôte (`sync_notes`) : `archives` réparées pour
 /// `joueur`, `octets` de deltas.
 pub fn apres_controle(joueur: i32, archives: u32, octets: u64) {
     let cfg = crate::options::read_config().map(|(t, _)| t).unwrap_or_default();
     let s = seuils(&cfg);
-    if !depasse(&s, octets, archives) {
+    let tour = TOUR.load(Ordering::Relaxed);
+    let suite = SUITES.lock().unwrap_or_else(|e| e.into_inner()).noter(joueur, tour, depasse(&s, octets, archives));
+    if suite == 0 {
         return;
     }
     let ko = octets / 1024;
-    let tour = TOUR.load(Ordering::Relaxed);
     if tour < 0 || !crate::reload_all::host_ready(&cfg) {
         log(&format!("resync volume: player {joueur}: {archives} archive(s), {ko} KB repaired; no reload of everyone (turn unknown or reload_all unavailable)"));
+        return;
+    }
+    if suite < CONTROLES {
+        log(&format!("resync volume: player {joueur}: {archives} archive(s), {ko} KB repaired at turn {tour}: the host reloads everyone only if the next check is also over the limit"));
         return;
     }
     // Un rechargement en cours, ou impossible maintenant : ni compté, ni gêné.
@@ -112,3 +128,7 @@ pub(crate) unsafe extern "C-unwind" fn lua_resync(l: *mut c_void) -> i32 {
     1
 }
 
+/// Le tour noté par `partie.lua` (-1 avant le premier).
+pub fn tour() -> i32 {
+    TOUR.load(Ordering::Relaxed)
+}

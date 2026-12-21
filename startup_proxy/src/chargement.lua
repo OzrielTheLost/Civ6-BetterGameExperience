@@ -4,6 +4,9 @@
 --   Civ6Proxy_FixerPol(actif, raison)  -> état lu par le proxy de GameCore (1 ou 0)
 --   Civ6Proxy_FixerDeparts(actif, raison) -> the same for the drop protection (salon.lua)
 --   Civ6Proxy_NiveauDeparts()          -> this proxy's drop protection level
+--   Civ6Proxy_PolBits()                -> les bits des correctifs POL de ce portage (salon.lua) ;
+--                                         absente sur un Mac qui n'en pose aucun
+--   Civ6Proxy_FixerPolBits(bits, raison) -> bits lus par le proxy de GameCore avec l'état POL
 --   Civ6Proxy_Journal(texte)           -> écrit dans RolloverProxy.log
 --   Civ6Proxy_PartieReseau(actif)      -> 1 pour une partie en réseau en direct (ni solo, ni hotseat,
 --                                         ni PlayByCloud), lu par le proxy de GameCore
@@ -15,6 +18,9 @@
 -- everyone else had "on". The player configurations as loaded with the game hold that last
 -- verdict: if it is active and names this machine, POL is turned on. Never turned off here. The
 -- same for the host's drop protection verdict.
+-- The POL bits (salon.lua) are set to the host's bits verdict of this game whenever POL is on at
+-- launch, up or down: a player who connects after the countdown can still lower the host's verdict,
+-- and every machine must load with the host's last one. They need POL on.
 -- Checked when the game is loaded and again when the load screen closes: a verdict received during
 -- the load (a player who joined a game in progress) is applied before the player plays.
 -- ===========================================================================
@@ -59,8 +65,21 @@ local function BGD_DepartsAuLancement()
 	return false;
 end
 
+-- La règle du salon pour les bits des correctifs POL (salon.lua, BGD_PolBitsActifs), sur les données
+-- de lancement : avec les correctifs POL au lancement, les bits du verdict de l'hôte qui porte le
+-- jeton de sa propre annonce (le proxy n'en garde que ceux de son portage). nil sinon : rien à
+-- changer. Une machine sans ces correctifs (un Mac qui n'en pose aucun) n'a pas la native.
+local function BGD_PolBitsAuLancement()
+	if Civ6Proxy_FixerPolBits == nil or not BGD_PolAuLancement() then return nil; end
+	local ch = PlayerConfigurations[Network.GetGameHostPlayerID()];
+	local _, jetonHote = string.match(tostring((ch:GetValue("BGD_VERSION"))), "^([^@#:]*)@([^@#:]*)#([^@#:,]*)$");
+	local bits, bJeton = string.match(tostring((ch:GetValue("BGD_VERDICT_POL_BITS"))), "^(%d+)@([^@#:]*)$");
+	if bits == nil or jetonHote == nil or bJeton ~= jetonHote then return nil; end
+	return tonumber(bits);
+end
+
 if Civ6Proxy_FixerPol ~= nil then
-	local dit, ditDeparts = false, false;
+	local dit, ditDeparts, ditBits = false, false, nil;
 	local function BGD_PolDuChargement()
 		local ok, err = pcall(function()
 			if Civ6Proxy_PartieReseau ~= nil then
@@ -69,7 +88,11 @@ if Civ6Proxy_FixerPol ~= nil then
 				Civ6Proxy_PartieReseau(reseau and 1 or 0);
 			end
 			if not GameConfiguration.IsNetworkMultiplayer() then
-				Civ6Proxy_FixerPol(1, GameConfiguration.IsHotseat() and "hotseat" or "partie solo");
+				local raison = GameConfiguration.IsHotseat() and "hotseat" or "partie solo";
+				Civ6Proxy_FixerPol(1, raison);
+				if Civ6Proxy_FixerPolBits ~= nil and Civ6Proxy_PolBits ~= nil then
+					Civ6Proxy_FixerPolBits(Civ6Proxy_PolBits(), raison);
+				end
 			elseif not GameConfiguration.IsPlayByCloud() then
 				if BGD_PolAuLancement() then
 					Civ6Proxy_FixerPol(1, "launch data");
@@ -85,6 +108,14 @@ if Civ6Proxy_FixerPol ~= nil then
 						Civ6Proxy_Journal("load: drop protection on (launch data)");
 					end
 				end
+				local bits = BGD_PolBitsAuLancement();
+				if bits ~= nil then
+					Civ6Proxy_FixerPolBits(bits, "launch data");
+					if Civ6Proxy_Journal ~= nil and ditBits ~= bits then
+						ditBits = bits;
+						Civ6Proxy_Journal("load: POL bits " .. string.format("%d", bits) .. " (launch data)");
+					end
+				end
 			end
 		end);
 		if not ok and Civ6Proxy_Journal ~= nil then
@@ -92,7 +123,7 @@ if Civ6Proxy_FixerPol ~= nil then
 		end
 	end
 	Events.LoadScreenContentReady.Add(function()
-		dit, ditDeparts = false, false;
+		dit, ditDeparts, ditBits = false, false, nil;
 		BGD_PolDuChargement();
 	end);
 	Events.LoadScreenClose.Add(BGD_PolDuChargement);

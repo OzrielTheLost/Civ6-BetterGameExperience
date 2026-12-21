@@ -105,6 +105,28 @@ mod executions;
 mod relecture;
 #[path = "spectateurs_calcul.rs"]
 mod spectateurs_calcul;
+// Correctifs à bit (version.rs) : `poser_essais`.
+#[path = "places_libres_mac.rs"]
+mod places_libres;
+#[path = "places_libres_regle.rs"]
+#[allow(dead_code)]
+mod places_libres_regle;
+
+#[path = "numeros_serie_mac.rs"]
+mod numeros_serie;
+#[path = "numeros_serie_regle.rs"]
+#[allow(dead_code)]
+mod numeros_serie_regle;
+
+#[path = "messages_retenus_mac.rs"]
+mod messages_retenus;
+
+#[path = "analyse_villes_regle.rs"]
+#[allow(dead_code)]
+mod analyse_villes_regle;
+#[path = "analyse_villes_mac.rs"]
+mod analyse_villes;
+
 #[cfg(test)]
 #[path = "cibles_mac.rs"]
 mod cibles;
@@ -266,6 +288,7 @@ unsafe fn poser_correctifs() {
     if tous {
         STATUS.fetch_or(ST_POL, Ordering::Relaxed);
     }
+    poser_essais(base);
     // Correctif POL hors du compte de ST_POL, comme sous Windows (conversions.rs) : non posé, la
     // machine garde le calcul d'origine et l'hôte répare comme avant.
     match conversions::installer(base) {
@@ -353,8 +376,79 @@ unsafe fn poser_correctifs() {
     }
 }
 
+/// Les bits des correctifs portés que le chargeur pose et annonce pour cette session (export
+/// `BgdPolBitsPoses`, startup_proxy/src/macos_pol.rs : tous avec `macos_essai=on`, sinon ceux de
+/// `MAC_SANS_ESSAI`). Le chargeur lit le réglage une fois, au lancement du jeu : ce proxy, chargé plus
+/// tard, pose les mêmes. Chargeur absent ou sans cet export : aucun.
+fn bits_du_chargeur() -> u32 {
+    let f = unsafe { dlsym(RTLD_DEFAULT, c"BgdPolBitsPoses".as_ptr()) };
+    if f.is_null() {
+        return 0;
+    }
+    let f: extern "C" fn() -> u32 = unsafe { std::mem::transmute(f) };
+    f() & version::POL_BITS
+}
+
+/// Bits des correctifs à bit portés que `poser_essais` n'a pas pu poser.
+static REFUSES: AtomicU32 = AtomicU32::new(0);
+
+/// Lu par le chargeur (startup_proxy/src/macos_pol.rs) : les bits des correctifs portés (`POL_BITS`)
+/// que ce proxy n'a pas posés. Le Mac ne les annonce pas.
+#[no_mangle]
+pub extern "C" fn BgdPolBitsRefuses() -> u32 {
+    REFUSES.load(Ordering::Relaxed)
+}
+
+/// Pose les correctifs à bit portés sur le Mac (`POL_BITS`, version.rs) que le chargeur annonce
+/// (`bits_du_chargeur`) : tous avec `macos_essai=on`, sinon ceux qu'un essai avec un PC a confirmés
+/// (`MAC_SANS_ESSAI`). Chacun ne s'applique qu'avec les correctifs POL et son bit
+/// (`pol::bit`). Un correctif qui ne se pose pas ne retire pas `ST_POL` : son bit est refusé
+/// (`BgdPolBitsRefuses`), le Mac ne l'annonce plus aux salons suivants, et l'hôte le coupe pour tous.
+/// Ce proxy n'étant chargé qu'au lancement de la première partie, le premier salon de la session a
+/// déjà annoncé ce bit : dans cette partie, le Mac s'en passe et les PC l'appliquent, comme pour un
+/// `ST_POL` manqué.
+unsafe fn poser_essais(base: usize) {
+    if version::POL_BITS == 0 {
+        return;
+    }
+    let poses = bits_du_chargeur();
+    if poses == 0 {
+        log(&format!("correctifs à bit : macos_essai=off, aucun posé (portés : {})", version::POL_BITS));
+        return;
+    }
+    if poses != version::POL_BITS {
+        log(&format!("correctifs à bit : macos_essai=off, seuls ceux de MAC_SANS_ESSAI posés ({poses} sur {})", version::POL_BITS));
+    }
+    // Une ligne par correctif, séparées : les branches des portages se fusionnent sans conflit.
+    let essais: [(&str, u32, unsafe fn(usize) -> Result<String, String>); 4] = [
+        ("places libres", version::POL_BIT_PLACES_LIBRES, places_libres::installer),
+
+        ("numéros de série", version::POL_BIT_NUMEROS_SERIE, numeros_serie::installer),
+
+        ("messages retenus", version::POL_BIT_ATTENTE_ECOUTEURS, messages_retenus::installer),
+
+        ("analyse des villes", version::POL_BIT_ANALYSE_VILLES, analyse_villes::installer),
+    ];
+    for (nom, bit, installer) in essais {
+        if poses & bit == 0 {
+            continue;
+        }
+        // Un correctif confirmé (`MAC_SANS_ESSAI`) ne se dit plus à l'essai.
+        let nom = if version::MAC_SANS_ESSAI & bit != 0 { nom.to_string() } else { format!("{nom} (macos_essai)") };
+        match installer(base) {
+            Ok(m) => log(&format!("{nom} : {m}")),
+            Err(e) => {
+                log(&format!("{nom} : {e}, bit {bit} refusé"));
+                REFUSES.fetch_or(bit, Ordering::Relaxed);
+            }
+        }
+    }
+}
+
 const RTLD_NOW: c_int = 0x2;
 const RTLD_LOCAL: c_int = 0x4;
+/// Recherche dans toutes les images chargées (le chargeur compris).
+const RTLD_DEFAULT: *mut c_void = -2isize as *mut c_void;
 
 fn derniere_erreur() -> String {
     let e = unsafe { dlerror() };

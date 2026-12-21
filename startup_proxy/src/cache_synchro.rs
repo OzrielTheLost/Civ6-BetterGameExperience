@@ -128,8 +128,17 @@ fn generation() -> Generation {
     (ROUNDS.load(Ordering::SeqCst), ARCHIVES.load(Ordering::SeqCst), MESSAGES.load(Ordering::SeqCst))
 }
 
+/// Inscriptions et désinscriptions d'archives comptées depuis le lancement, quand les relais de la
+/// table du gestionnaire sont en place : `index_synchro` reconstruit l'index des archives de l'hôte
+/// dès que ce nombre change.
+pub fn inscriptions() -> Option<u64> {
+    POSE.load(Ordering::SeqCst).then(|| ARCHIVES.load(Ordering::SeqCst))
+}
+
 static CACHE: Mutex<Option<Cache>> = Mutex::new(None);
 static HASH: AtomicUsize = AtomicUsize::new(0);
+/// Détours en place : les générations avancent.
+static POSE: AtomicBool = AtomicBool::new(false);
 static MODE: AtomicU32 = AtomicU32::new(0);
 static LOGS: AtomicU32 = AtomicU32::new(0);
 const MAX_LOGS: u32 = 2000;
@@ -160,6 +169,18 @@ fn report(r: Option<(Stats, String)>) {
 }
 
 type HashFn = unsafe extern "system-unwind" fn(usize) -> u32;
+
+/// Le hachage d'archive du jeu, trouvé par `install` (0 sinon) : `synchro_compacte` calcule avec
+/// lui les paires de l'hôte, son appel dans le gestionnaire menant au relais de ce module.
+pub fn fonction_hachage() -> usize {
+    HASH.load(Ordering::Relaxed)
+}
+
+/// La génération en cours, quand elle est suivie (détours en place, messages de GameCore comptés) :
+/// deux lectures égales encadrent un état des archives inchangé.
+pub fn generation_suivie() -> Option<Generation> {
+    (POSE.load(Ordering::SeqCst) && TRACKED.load(Ordering::SeqCst)).then(generation)
+}
 
 /// Remplace l'appel du gestionnaire de l'hôte au hachage d'une archive. `client` : le hachage
 /// annoncé par le client ; `key` : la clé de l'archive.
@@ -276,6 +297,7 @@ pub unsafe fn install() {
         }
     }
     patch::write_rel32(call, rel);
+    POSE.store(true, Ordering::SeqCst);
     let ghidra = |r: u32| r as u64 + 0x1_4000_0000;
     log(&format!(
         "sync hash cache: installed, mode {m:?} (hash call {:#x} -> {:#x}, handler {:#x}, manager register slot {:#x})",

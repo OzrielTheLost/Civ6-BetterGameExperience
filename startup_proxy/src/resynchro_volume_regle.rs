@@ -1,9 +1,18 @@
 //! Règles de `resynchro_volume`, communes à Windows (resynchro_volume.rs, qui dit le pourquoi) et
-//! à macOS (macos_resynchro_volume.rs) : seuils, garde d'un rechargement de tout le monde par
-//! période.
+//! à macOS (macos_resynchro_volume.rs) : seuils, dépassements de suite, garde d'un rechargement de
+//! tout le monde par période.
+
+use std::collections::BTreeMap;
 
 /// Tours entre deux rechargements de tout le monde déclenchés par le volume.
 pub const PERIODE: i32 = 10;
+
+/// Dépassements de suite d'un joueur avant de recharger tout le monde.
+pub const CONTROLES: u32 = 2;
+/// Tours entre deux dépassements qui se suivent. Un joueur parti entre-temps ne repart de zéro que
+/// si son retour vient plus de [`ECART`] tours après son dernier dépassement ; sinon le dépassement
+/// de son contrôle de retour est le deuxième de suite, et tout le monde recharge.
+pub const ECART: i32 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Seuils {
@@ -39,6 +48,29 @@ pub fn seuils(cfg: &str) -> Seuils {
 
 pub fn depasse(s: &Seuils, octets: u64, archives: u32) -> bool {
     s.actif && (octets >= s.octets || archives >= s.archives)
+}
+
+/// Dépassements de suite par joueur : (tour du dernier, nombre).
+#[derive(Default, Debug)]
+pub struct Suites(BTreeMap<i32, (i32, u32)>);
+
+impl Suites {
+    /// Aucun dépassement encore (pour un `static`).
+    pub const fn nouvelles() -> Suites {
+        Suites(BTreeMap::new())
+    }
+
+    /// Un contrôle du joueur au tour `tour` ; rend ses dépassements de suite, celui-ci compris (zéro
+    /// sous les seuils).
+    pub fn noter(&mut self, joueur: i32, tour: i32, depasse: bool) -> u32 {
+        let avant = self.0.remove(&joueur);
+        if !depasse {
+            return 0;
+        }
+        let n = avant.filter(|&(t, _)| (0..=ECART).contains(&(tour - t))).map_or(0, |(_, n)| n) + 1;
+        self.0.insert(joueur, (tour, n));
+        n
+    }
 }
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,12 +144,37 @@ mod tests {
         assert!(!depasse(&Seuils { actif: false, ..s }, 9_000 * 1024, 200));
     }
 
+    /// Une grosse réparation suivie d'un petit contrôle ne compte pas ; deux de suite, si. Chaque joueur
+    /// a son compte.
+    #[test]
+    fn deux_controles_de_suite() {
+        let mut s = Suites::default();
+        assert_eq!(s.noter(1, 5, true), 1);
+        assert_eq!(s.noter(1, 6, false), 0);
+        assert_eq!(s.noter(1, 7, true), 1);
+        assert_eq!(s.noter(2, 7, true), 1, "un autre joueur");
+        assert_eq!(s.noter(1, 8, true), CONTROLES);
+        assert_eq!(s.noter(2, 8, false), 0);
+        assert_eq!(s.noter(1, 9, true), 3);
+    }
+
+    /// Plus de [`ECART`] tours après le dernier dépassement (joueur parti longtemps), ou une sauvegarde
+    /// plus ancienne : un premier dépassement.
+    #[test]
+    fn depassements_eloignes() {
+        let mut s = Suites::default();
+        assert_eq!(s.noter(1, 20, true), 1);
+        assert_eq!(s.noter(1, 21 + ECART, true), 1);
+        assert_eq!(s.noter(1, 10, true), 1);
+        assert_eq!(s.noter(1, 10 + ECART, true), 2);
+    }
+
     #[test]
     fn un_rechargement_par_periode() {
         let mut g = Garde::default();
         assert_eq!(g.decider(55), Decision::Recharger);
         g.recharge(55);
-        // Le contrôle de la partie rechargée dépasse encore : pause annoncée une fois.
+        // La partie rechargée dépasse encore deux contrôles de suite : pause annoncée une fois.
         assert_eq!(g.decider(55), Decision::Pause { reprise: 65 });
         assert_eq!(g.decider(56), Decision::Silence);
         assert_eq!(g.decider(64), Decision::Silence);

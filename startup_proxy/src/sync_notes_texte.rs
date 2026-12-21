@@ -3,6 +3,9 @@
 
 use std::collections::HashMap;
 
+/// City loyalty: a small archive per city, not counted in the check's repaired archives (one wrong
+/// input can make it differ in every city of an empire), only in its bytes.
+const LOYALTY: &str = "City::CulturalIdentity";
 /// Notes kept while `partie.lua` does not read them.
 pub(crate) const MAX_NOTES: usize = 64;
 
@@ -12,9 +15,14 @@ pub(crate) fn enabled(cfg: &str) -> bool {
 }
 
 /// What a differing archive is called in the chat, or `None` for those the game repairs silently
-/// all the time (AI caches, visibility, modifiers).
+/// all the time (AI caches, visibility, modifiers) and for city loyalty, which the game itself never
+/// compares (`loyaute`).
 pub fn category(type_name: &str) -> Option<&'static str> {
-    if type_name.starts_with("AI::") || type_name.starts_with("Visibility") || type_name.starts_with("DynamicModifier") {
+    if type_name.starts_with("AI::")
+        || type_name.starts_with("Visibility")
+        || type_name.starts_with("DynamicModifier")
+        || type_name == LOYALTY
+    {
         return None;
     }
     Some(match type_name {
@@ -30,6 +38,8 @@ pub fn category(type_name: &str) -> Option<&'static str> {
 /// The check being handled.
 pub(crate) struct Check {
     player: i32,
+    /// The client has the sync level: it builds its objects on one side in place (`creation_sur_place`).
+    in_place: bool,
     major: u32,
     categories: Vec<&'static str>,
     /// Objects the host has and the client not, and the other way round.
@@ -51,13 +61,20 @@ pub(crate) struct Notes {
 
 impl Notes {
     pub(crate) fn begin(&mut self, player: i32) {
-        self.current = Some(Check { player, major: 0, categories: Vec::new(), missing: 0, extra: 0, archives: 0, bytes: 0 });
+        self.current = Some(Check { player, in_place: false, major: 0, categories: Vec::new(), missing: 0, extra: 0, archives: 0, bytes: 0 });
+    }
+
+    /// The client builds its objects on one side in place (it has the sync level, `loyaute`).
+    pub(crate) fn builds_in_place(&mut self) {
+        if let Some(c) = self.current.as_mut() {
+            c.in_place = true;
+        }
     }
 
     /// One archive's delta added to the repair.
-    pub(crate) fn repaired(&mut self, bytes: u64) {
+    pub(crate) fn repaired(&mut self, type_name: Option<&str>, bytes: u64) {
         let Some(c) = self.current.as_mut() else { return };
-        c.archives += 1;
+        c.archives += u32::from(type_name != Some(LOYALTY));
         c.bytes += bytes;
     }
 
@@ -88,7 +105,9 @@ impl Notes {
         if !handled {
             return None;
         }
-        let volume = Some((c.player, c.archives, c.bytes));
+        // Objects built in place make a big repair by nature (their creation data, the modifiers built
+        // again, the AI deltas that come with them), and `creation_sur_place` judges whether it holds.
+        let volume = if c.in_place && c.missing + c.extra > 0 { Some((c.player, 0, 0)) } else { Some((c.player, c.archives, c.bytes)) };
         if c.major == 0 && c.missing == 0 && c.extra == 0 {
             self.streaks.remove(&c.player);
             return volume;
@@ -159,17 +178,40 @@ mod tests {
         let mut n = Notes::default();
         n.begin(6);
         n.differs("AI::CityBuild");
-        n.repaired(70_000);
+        n.repaired(Some("Unit"), 70_000);
         n.differs("Unit");
-        n.repaired(1_000);
+        n.repaired(None, 1_000);
         assert_eq!(n.end(true), Some((6, 2, 71_000)));
         n.begin(6);
-        n.repaired(5);
+        n.repaired(Some("AI::Operation"), 5);
         assert_eq!(n.end(false), None);
         n.begin(2);
         assert_eq!(n.end(true), Some((2, 0, 0)), "a clean check still reports");
-        n.repaired(9);
+        n.repaired(Some("Unit"), 9);
         assert_eq!(n.end(true), None, "outside a check nothing is counted");
+    }
+
+    /// A client with the sync level builds its objects on one side in place: that check hands no
+    /// volume. Its checks with deltas only, and the checks of a client without the level, still do.
+    #[test]
+    fn objects_built_in_place_hand_no_volume() {
+        let mut n = Notes::default();
+        n.begin(1);
+        n.builds_in_place();
+        n.one_sided(true);
+        n.repaired(Some("Unit"), 700_000);
+        n.repaired(Some("AI::CityBuild"), 9_000);
+        assert_eq!(n.end(true), Some((1, 0, 0)));
+        n.begin(1);
+        n.builds_in_place();
+        n.repaired(Some("AI::CityBuild"), 600_000);
+        assert_eq!(n.end(true), Some((1, 1, 600_000)), "deltas only");
+        n.begin(2);
+        n.one_sided(false);
+        n.repaired(Some("Unit"), 9);
+        assert_eq!(n.end(true), Some((2, 1, 9)), "a client without the level");
+        n.builds_in_place();
+        assert_eq!(n.end(true), None, "outside a check nothing is noted");
     }
 
     #[test]

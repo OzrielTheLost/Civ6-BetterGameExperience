@@ -651,6 +651,18 @@ unsafe fn patch_ui(l: *mut c_void, chunk: &str, src: &[u8], what: &mut Vec<Strin
         if file == "ProductionPanel.lua" {
             return production_extras(l, fixed.as_deref().unwrap_or(src), what).or(fixed);
         }
+        if file == "DiplomacyActionView.lua" {
+            return match patch_delegations(fixed.as_deref().unwrap_or(src)) {
+                Ok(text) => {
+                    what.push(DELEGATIONS_DONE.into());
+                    Some(text)
+                }
+                Err(e) => {
+                    log(&format!("ui : {chunk} : délégations des coéquipiers laissées telles quelles : {e}"));
+                    fixed
+                }
+            };
+        }
         if file == "CityPanel.lua" && crate::debordement::pose() && crate::debordement::publier(l) {
             what.push("production en réserve".into());
             return Some(append_blocks(fixed.as_deref().unwrap_or(src), &[DEBORDEMENT_BLOCK]));
@@ -1169,6 +1181,20 @@ mod tests {
         assert!(patch_diplomacy_action_view(&bytes).is_err(), "pas deux fois");
         assert!(!is_file(r"C:\x\DiplomacyActionView_Expansion2.lua", "DiplomacyActionView.lua"));
         assert!(!is_file(r"C:\x\diplomacyactionview_MPH.lua", "DiplomacyActionView.lua"));
+    }
+
+    #[test]
+    fn delegations_des_coequipiers_acceptees() {
+        let src = b"local ms_bIsViewInitialized = false;\r\nfunction OnDiplomacyStatement(fromPlayer, toPlayer, kVariants) end";
+        let out = patch_delegations(src).unwrap();
+        assert!(out.starts_with(src) && out.ends_with(DELEGATIONS_BLOCK.as_bytes()));
+        assert!(patch_delegations(&out).is_err(), "pas deux fois");
+        assert!(patch_delegations(b"function OnShow() end").is_err());
+        // Après le correctif de l'écran diplomatique, sur le vrai fichier : les deux blocs se suivent.
+        let Some(src) = read(format!(r"{GAME}\Base\Assets\UI\DiplomacyActionView.lua")) else { return };
+        let fixed = patch_diplomacy_action_view(&src).unwrap();
+        let both = patch_delegations(&fixed).unwrap();
+        assert!(both.starts_with(&fixed) && both.ends_with(DELEGATIONS_BLOCK.as_bytes()));
     }
 
     #[test]

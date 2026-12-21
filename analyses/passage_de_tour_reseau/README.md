@@ -10,9 +10,10 @@ du jeu est le même en 1.0.12.74 : seules les adresses sont décalées.
 | Piste | Gain attendu | POL | État |
 |---|---|---|---|
 | [Cache des hachages de l'hôte](#piste-1--cache-des-hachages-de-lhôte) | environ 25 s par tour en fin de partie, pour tous | non (hôte seul) | à implémenter |
-| [Resynchro générale au-delà d'un seuil](#piste-2--resynchro-générale-au-delà-dun-seuil) | supprime les environ 45 s par tour d'un joueur qui ne converge pas | non | fait (`startup_proxy/src/resynchro_volume.rs`) : 500 Ko ou 30 archives, dès le premier contrôle, au plus une fois tous les 10 tours |
+| [Resynchro générale au-delà d'un seuil](#piste-2--resynchro-générale-au-delà-dun-seuil) | supprime les environ 45 s par tour d'un joueur qui ne converge pas | non | fait (`startup_proxy/src/resynchro_volume.rs`) : 500 Ko ou 30 archives, deux contrôles de suite, au plus une fois tous les 10 tours |
 | [Morceaux plus gros](#piste-3--morceaux-plus-gros) | liens lents bien plus rapides, **si** Steam limite en messages | oui | essai à deux machines d'abord |
 | [Nouvelle pile Steam](#piste-4--nouvelle-pile-steam) | débit réglable, mesures fiables | oui (par joueur) | gros chantier, plus tard |
+| [Index des tables du contrôle](#piste-5--index-des-tables-du-contrôle) | supprime la plus grande part des 12 à 18 s d'image figée à chaque fin de tour, pour tous | non | fait (`startup_proxy/src/index_synchro.rs`) |
 
 ## Le cas d'origine : BGE-2890AC et BGE-AEA3D7
 
@@ -275,6 +276,54 @@ même modèle « Steam ID + octets + canal » que l'ancienne API.
   `SteamNetworkingUtils004`), car le `steam_api64.dll` du jeu est ancien.
 - Acceptation des sessions.
 - Délais de coupure à faire concorder avec ceux du jeu (20 s).
+
+## Piste 5 : index des tables du contrôle
+
+Mesuré le 2026-12-06 sur `CivilizationVI.exe` (DX11) **1.0.12.74**, dans une partie à 152 mods du
+Workshop (43 000 archives dès les premiers tours). Les adresses ci-dessous sont celles de ce build.
+
+**Le gel.** À chaque fin de tour, l'image de l'hôte reste figée environ 18 s et celle du client
+environ 12 s (médiane à partir du tour 3), avec ou sans BGE.
+
+**Où passe le temps.** Échantillonnage des piles du fil principal pendant le gel (fil suspendu,
+`StackWalk64`, une pile toutes les 250 ms) :
+- client, pendant la construction de son contrôle (`1407f7350`) : la recherche-insertion `1407f1080`,
+  ses parcours de chaîne en `1407f10b0` et `1407f1160`, environ 12 s ;
+- hôte, lecture du contrôle reçu (`14080afb0`) : le parcours en `14080b195` avant chaque insertion,
+  environ 5,5 s ;
+- hôte, traitement du contrôle (`1407f53d0`) : chaque archive du client cherchée parmi celles inscrites
+  chez le gestionnaire (`1407f5710`, nœud suivant en +0x10), puis chaque archive de l'hôte parmi
+  celles du client (`1407f6040`, +0x28), environ 6 s chacun.
+
+Le hachage des archives ne compte presque pas : le garder d'un contrôle à l'autre (ce que fait déjà
+`cache_synchro`) ne retire qu'environ 0,1 s.
+
+**Pourquoi ces parcours sont longs.** Les tables (de type EASTL) se réagrandissent à environ un seau
+par élément. Le seau d'une archive est `(clé & 0xffffffff) % nombre de seaux`, et environ 97 % des
+clés valent `(numéro << 32) | 0x0045ffff` : 41 700 archives sur 43 000 partagent une chaîne. Chaque
+recherche ou insertion la parcourt, d'où un coût quadratique. Avec `clé ^ (clé >> 32)`, la plus
+longue chaîne tomberait à environ 4 nœuds, mais changer le seau changerait la table elle-même, et
+tous les joueurs devraient faire de même.
+
+**Le correctif** : `index_synchro` dans le [proxy de démarrage](../../startup_proxy/README.md).
+- Les cinq parcours passent par un index clé → nœud tenu à côté de la table. La table, ses seaux et
+  ce qui est envoyé ne changent pas : un joueur sans BGE reçoit le même contrôle.
+- L'index ne vit que pendant la construction, la lecture ou le traitement du contrôle. Il est
+  vérifié à chaque recherche (seaux, nombre de seaux et d'éléments, inscriptions d'archives) et
+  reconstruit dès que la table a changé autrement que par l'insertion qui suit une recherche manquée.
+- `index_synchro=verify` fait aussi le parcours du jeu et note chaque écart.
+
+**Résultats**, même partie (hôte et un client sur la même machine, 12 tours) :
+
+| | jeu d'origine | `index_synchro=on` |
+|---|---|---|
+| construction du contrôle (client) | environ 12 s | 165 à 218 ms |
+| lecture du contrôle reçu (hôte) | environ 5,5 s | 4 à 6 ms |
+| traitement du contrôle (hôte) | environ 12 s | 154 à 183 ms |
+| d'un tour au suivant (médiane, tours 3 et plus) | 34,5 s | 3,0 s |
+
+En `verify`, 6 tours : 1 550 190 recherches, toutes refaites par le parcours du jeu, aucun écart.
+Aucun rechargement dans les deux parties.
 
 ## Mesures à ajouter dans le proxy
 

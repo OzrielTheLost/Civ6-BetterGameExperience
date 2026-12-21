@@ -7,7 +7,9 @@
 //! missing on the host (delete list) or on the client (create entry). AI caches, visibility and
 //! modifiers are repaired silently by the game every few turns: they are not counted as major. Test
 //! checks are left alone. Every repaired archive, and the size of its delta, also count in the
-//! check's volume, handed to `resynchro_volume` once the check is handled.
+//! check's volume, handed to `resynchro_volume` once the check is handled. A check with objects on one
+//! side for a client with the sync level hands none: that client builds them in place
+//! (`creation_sur_place`), which follows that repair itself.
 //!
 //! Setting `sync_notes=off` in `rollover_proxy.cfg` installs nothing. Addresses of both exes of
 //! 2026-11-05, checked at startup.
@@ -180,9 +182,28 @@ fn with_notes<R>(f: impl FnOnce(&mut Notes) -> R) -> R {
     f(guard.get_or_insert_with(Notes::default))
 }
 
+/// An archive sent as creation data outside the handler's own calls (a modifier the client builds
+/// again, `reparation_synchro`): counted like a repaired one.
+pub fn rebuilt(type_name: &str, bytes: u64) {
+    with_notes(|n| {
+        n.differs(type_name);
+        n.repaired(Some(type_name), bytes);
+    });
+}
+
+/// Bytes a serializer holds.
+pub unsafe fn written(serializer: usize) -> u64 {
+    if serializer == 0 {
+        return 0;
+    }
+    let size: unsafe extern "system" fn(usize) -> u64 = std::mem::transmute(rd::<usize>(rd::<usize>(serializer) + SERIALIZER_SIZE));
+    u64::from(size(serializer) as u32)
+}
+
 /// A new game (the in-game interface loads).
 pub fn new_game() {
     *NOTES.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    crate::resynchro_volume::nouvelle_partie();
 }
 
 /// `Civ6Proxy_SyncNotes()` → the notes since the last call, separated by ";" (empty when none).
@@ -217,11 +238,27 @@ unsafe extern "system" fn on_check(sync: usize, message: usize) -> u64 {
     if rd::<u8>(message + MSG_TEST) != 0 {
         return original(sync, message);
     }
-    with_notes(|n| n.begin(rd::<i32>(message + MSG_PLAYER)));
+    // `loyaute` notes the client's level before this call and forgets it after.
+    let in_place = crate::loyaute::client_au_niveau();
+    with_notes(|n| {
+        n.begin(rd::<i32>(message + MSG_PLAYER));
+        if in_place {
+            n.builds_in_place();
+        }
+    });
     let result = original(sync, message);
     // Outside the notes' lock: a reload of everyone may start from here.
     if let Some((player, archives, bytes)) = with_notes(|n| n.end(result as u8 != 0)) {
-        crate::resynchro_volume::apres_controle(player, archives, bytes);
+        // A compact sync fallback can hand the host the state it has just compared a second time: one
+        // state, one count, or `resynchro_volume` would see two checks in a row over its limits.
+        if crate::synchro_compacte::table_deja_comparee() {
+            if archives > 0 {
+                log(&format!("resync volume: player {player}: same table as the last one compared, not counted again ({archives} archive(s), {} KB)", bytes / 1024));
+            }
+        } else {
+            crate::resynchro_volume::apres_controle(player, archives, bytes);
+        }
+        crate::baisse_bits::apres_controle(player);
     }
     result
 }
@@ -229,17 +266,13 @@ unsafe extern "system" fn on_check(sync: usize, message: usize) -> u64 {
 /// Replaces the handler's call that adds one differing archive to the repair.
 unsafe extern "system" fn on_repair(sync: usize, repair: usize, serializer: usize, entry: usize, key: u64, archive: usize) {
     let original: AddRepair = std::mem::transmute(ADD_REPAIR.load(Ordering::Relaxed));
-    if let Some(name) = type_name(archive) {
-        with_notes(|n| n.differs(&name));
+    let name = type_name(archive);
+    if let Some(name) = &name {
+        with_notes(|n| n.differs(name));
     }
     original(sync, repair, serializer, entry, key, archive);
-    let bytes = if serializer == 0 {
-        0
-    } else {
-        let size: unsafe extern "system" fn(usize) -> u64 = std::mem::transmute(rd::<usize>(rd::<usize>(serializer) + SERIALIZER_SIZE));
-        u64::from(size(serializer) as u32)
-    };
-    with_notes(|n| n.repaired(bytes));
+    let bytes = written(serializer);
+    with_notes(|n| n.repaired(name.as_deref(), bytes));
 }
 
 /// Replaces the handler's insert into its delete list: the client has an object the host has not.

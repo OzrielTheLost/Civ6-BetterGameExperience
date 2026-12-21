@@ -190,6 +190,15 @@ unsafe fn relire(archive: usize, stream: usize) -> (Vec<u32>, u32) {
     (relues, sautees)
 }
 
+/// Relecture sur place sans callback, pour `creation_sur_place` : indices des variables relues ; None
+/// si ce module n'est pas posé (le gestionnaire d'origine relit alors tout, sans callback).
+pub unsafe fn relire_sans_rappel(archive: usize, stream: usize) -> Option<Vec<u32>> {
+    if HEADER.load(Ordering::Relaxed) == 0 {
+        return None;
+    }
+    Some(relire(archive, stream).0)
+}
+
 /// L'archive est-elle inscrite sous `key` dans le gestionnaire `mgr` ?
 unsafe fn inscrite(mgr: usize, key: u64, archive: usize) -> bool {
     let (buckets, n) = (rd::<usize>(mgr + MGR_BUCKETS), rd::<u32>(mgr + MGR_BUCKET_COUNT));
@@ -217,15 +226,18 @@ unsafe fn rappel(archive: usize, i: u32) -> Option<(usize, usize)> {
 
 /// Lance la DeltaDesyncCallback de chaque variable relue, comme le chemin de delta, tant que
 /// l'archive est inscrite sous sa clé (une callback peut la retirer). Rend le nombre lancé.
-unsafe fn rappeler(archive: usize, relues: &[u32]) -> u32 {
+unsafe fn rappeler(archive: usize, nom: &str, relues: &[u32]) -> u32 {
+    let (mgr, key) = (rd::<usize>(archive + AR_MGR), rd::<u64>(archive + AR_KEY));
     let mut lancees = 0;
     for &i in relues {
-        let Some((obj, f)) = rappel(archive, i).filter(|&(_, f)| f != 0) else { continue };
-        let (mgr, key) = (rd::<usize>(archive + AR_MGR), rd::<u64>(archive + AR_KEY));
+        // Celle d'un modificateur le détruit et le refait : rien de l'archive n'est lu avant ce contrôle.
         if mgr == 0 || !inscrite(mgr, key, archive) {
-            log_limited(&format!("in-place re-read: {}: not registered, its callbacks skipped", type_name(archive)));
+            if lancees == 0 {
+                log_limited(&format!("in-place re-read: {nom}: not registered, its callbacks skipped"));
+            }
             break;
         }
+        let Some((obj, f)) = rappel(archive, i).filter(|&(_, f)| f != 0) else { continue };
         let vars = rd::<usize>(archive + AR_VARS);
         let n = (rd::<usize>(archive + AR_VARS_END) - vars) / 8;
         if (i as usize) < n {
@@ -251,11 +263,13 @@ unsafe extern "system-unwind" fn relecture_hook(archive: usize, stream: usize) {
     if relues.is_empty() {
         return;
     }
-    let lancees = rappeler(archive, &relues);
+    let nom = type_name(archive);
+    let lancees = rappeler(archive, &nom, &relues);
+    let indices: Vec<String> = relues.iter().map(u32::to_string).collect();
     log_limited(&format!(
-        "in-place re-read: {}: {} variable(s) read again, {sautees} already the host's, {lancees} callback(s) run",
-        type_name(archive),
-        relues.len()
+        "in-place re-read: {nom}: {} variable(s) read again (index {}), {sautees} already the host's, {lancees} callback(s) run",
+        relues.len(),
+        indices.join(", ")
     ));
 }
 
@@ -502,10 +516,10 @@ mod tests {
             wr(sx + 8, autre.as_ptr() as usize);
             wr(m + MGR_BUCKETS, sx);
             wr(m + MGR_BUCKET_COUNT, 4u32);
-            assert_eq!(rappeler(a, &[1, 2]), 1);
+            assert_eq!(rappeler(a, "Essai", &[1, 2]), 1);
             assert_eq!(vus, [0x300]);
             wr(sx + 8, 0usize);
-            assert_eq!(rappeler(a, &[0, 2]), 0);
+            assert_eq!(rappeler(a, "Essai", &[0, 2]), 0);
             assert_eq!(vus, [0x300]);
         }
     }

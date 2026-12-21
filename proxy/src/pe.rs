@@ -125,9 +125,8 @@ impl<'a> Image<'a> {
             .collect()
     }
 
-    /// Début de la fonction qui contient `rva`, selon la table des exceptions : une entrée
-    /// enchaînée (morceau de fonction) renvoie à la fonction principale.
-    pub fn function_start(&self, rva: u32) -> Option<u32> {
+    /// L'entrée de la table des exceptions qui contient `rva` : (début, fin, déroulement) du morceau.
+    fn exception_entry(&self, rva: u32) -> Option<(u32, u32, u32)> {
         let nt = self.nt();
         // Répertoire 3 (exceptions) de l'en-tête optionnel PE32+.
         let dir = nt + 24 + 112 + 3 * 8;
@@ -145,10 +144,20 @@ impl<'a> Image<'a> {
                 hi = mid;
             }
         }
-        let (mut begin, end, mut unwind) = entry(lo.checked_sub(1)?)?;
-        if rva >= end {
-            return None;
-        }
+        let e = entry(lo.checked_sub(1)?)?;
+        (rva < e.1).then_some(e)
+    }
+
+    /// Fin du morceau de fonction qui commence en `start`, selon la table des exceptions ; None si
+    /// aucune entrée n'y commence.
+    pub fn chunk_end(&self, start: u32) -> Option<u32> {
+        self.exception_entry(start).filter(|e| e.0 == start).map(|e| e.1)
+    }
+
+    /// Début de la fonction qui contient `rva`, selon la table des exceptions : une entrée
+    /// enchaînée (morceau de fonction) renvoie à la fonction principale.
+    pub fn function_start(&self, rva: u32) -> Option<u32> {
+        let (mut begin, _, mut unwind) = self.exception_entry(rva)?;
         for _ in 0..32 {
             let info = self.at(unwind, 4)?;
             // UNW_FLAG_CHAININFO : l'entrée principale suit les codes de déroulement.

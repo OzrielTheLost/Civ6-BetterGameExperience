@@ -5,6 +5,10 @@
 --   Civ6Proxy_PolActifs()     -> 1 si les correctifs POL sont actifs sur cette machine, sinon 0
 --   Civ6Proxy_DepartsActifs() -> 1 if the drop protection is on on this machine (salon.lua)
 --   Civ6Proxy_NiveauDeparts() -> this proxy's drop protection level
+--   Civ6Proxy_NiveauSynchro() -> this proxy's sync level (synchro_commune.rs), nil without one
+--   Civ6Proxy_FixerSynchro(joueur) -> the host if it has our sync level, -1 otherwise (see below)
+--   Civ6Proxy_PolBitsActifs() -> les bits des correctifs POL actifs sur cette machine (salon.lua),
+--                                0 sans POL ; absente sur un Mac qui n'en pose aucun
 --   Civ6Proxy_Journal(texte)  -> écrit dans RolloverProxy.log
 --   Civ6Proxy_GardeMessages() -> reads fixed by the network message guard since the last call
 --                                (see below)
@@ -21,7 +25,8 @@
 -- jeu, son salon ne répond plus. Ce bloc le remplace : chaque fois qu'un humain connecté annonce la
 -- version et le jeton de l'hôte, l'hôte ajoute son jeton au verdict de la partie, sans changer
 -- l'état des correctifs POL (on ne peut pas les activer ou les couper en pleine partie sans
--- désynchroniser). Le nouveau venu conclut alors comme tout le monde.
+-- désynchroniser). Le nouveau venu conclut alors comme tout le monde (pour les bits des correctifs
+-- POL, voir plus bas).
 -- As in the lobby, the token of a player who announces another version is added too: the drop
 -- protection can be on between versions (salon.lua), and a player who comes back must find it on.
 -- Their version still keeps POL off on their machine.
@@ -29,18 +34,87 @@
 -- writes its own: its version, the lobby token of its announcement (the one every player of this
 -- game announces), its own POL state, and the tokens of the players present. Without it, nobody
 -- joining after a migration would find its token and all would run with POL off. It also writes its
--- drop protection verdict: its level, the same token, its own drop protection state.
+-- drop protection verdict: its level, the same token, its own drop protection state. And its POL bits
+-- verdict (salon.lua): its own bits, the same token, written again whenever they differ.
 -- Si les correctifs POL sont actifs et qu'un humain se met prêt sans s'être annoncé (sans le proxy
 -- ou d'une autre version), l'hôte le dit dans le chat : sa partie va se désynchroniser. Les couper pour tous demanderait de
 -- le faire au même point de la simulation sur chaque machine, ce qui n'est pas encore fait.
+-- Bits des correctifs POL (salon.lua) : un humain qui rejoint la partie en cours n'applique que ceux
+-- du verdict de l'hôte qu'il a aussi (chargement.lua). S'il lui en manque (un Mac qui ne les pose
+-- pas tous), l'hôte, une fois ce joueur prêt, baisse le verdict des bits à ceux qu'il a, le diffuse,
+-- et fait recharger tout le monde au prochain contrôle de fin de tour (Civ6Proxy_BaisserBitsPol,
+-- baisse_bits.rs) : chaque machine reprend ces bits à ce chargement, comme le nouveau venu. Les
+-- autres correctifs POL restent actifs. Sans rechargement de tout le monde possible (un Mac hôte,
+-- reload_all coupé, un humain d'une autre version connecté), il le note seulement au journal : la
+-- partie de ce joueur va se désynchroniser.
+--   Civ6Proxy_ReloadAllReady() -> 1 if this machine, as host, can reload everyone
+--   Civ6Proxy_BaisserBitsPol() -> 1 if the host reloads everyone at the next turn-end check to lower
+--                                 the POL bits, 0 if it cannot
 -- ===========================================================================
 
-local BGD_PARTIE = { avertis = {} };
+-- avertis : joueurs déjà signalés ; plafondBits : bits du verdict baissés pour un nouveau venu,
+-- rechargement attendu ; bitsDits : bits manquants déjà notés au journal, faute de rechargement
+-- possible.
+local BGD_PARTIE = { avertis = {}, plafondBits = nil, bitsDits = nil };
 
 local function BGD_PartieJournal(texte)
 	if Civ6Proxy_Journal ~= nil then
 		Civ6Proxy_Journal("partie : " .. texte);
 	end
+end
+
+-- a ET b, bit à bit, pour deux entiers positifs (salon.lua, BGD_EtBits).
+local function BGD_PartieEtBits(a, b)
+	local r, poids = 0, 1;
+	while a > 0 and b > 0 do
+		if a % 2 == 1 and b % 2 == 1 then r = r + poids; end
+		a, b, poids = math.floor(a / 2), math.floor(b / 2), poids * 2;
+	end
+	return r;
+end
+
+-- Bits annoncés par un humain (salon.lua, BGD_POL_BITS "<bits>#<jeton personnel>") avec le jeton
+-- personnel de son annonce ; 0 sans annonce de bits (un Mac qui n'en pose aucun).
+local function BGD_PartieBitsDe(pc, perso)
+	local bits, bPerso = string.match(tostring((pc:GetValue("BGD_POL_BITS"))), "^(%d+)#([^@#:,]+)$");
+	if bits == nil or bPerso ~= perso then return 0; end
+	return tonumber(bits);
+end
+
+-- Règle de salon.lua (BGD_AnnonceDe) : l'annonce d'un emplacement ne compte que si elle est de
+-- son occupant actuel. Un remplaçant sans le proxy qui prend l'emplacement d'un joueur parti
+-- hérite de son annonce : son identité (le jeton personnel "<jeton>~<identité>") la trahit. Sans
+-- identité, un jeton personnel présent sur deux emplacements ne compte pour aucun.
+local function BGD_PartieIdentite(pc)
+	local nom = pc:GetValue("NETWORK_NAME");
+	local ident = type(nom) == "string" and string.match(nom, "@(%w+)$") or nil;
+	if ident == nil and pc.GetNetworkIdentifer ~= nil then
+		local ok, v = pcall(pc.GetNetworkIdentifer, pc);
+		ident = ok and v ~= nil and tostring(v) or nil;
+	end
+	return string.sub(string.gsub(ident or "", "[^%w]", ""), 1, 32);
+end
+local function BGD_PartieAnnonce(pc)
+	return string.match(tostring((pc:GetValue("BGD_VERSION"))), "^([^@#:]*)@([^@#:]*)#([^@#:,]*)$");
+end
+local function BGD_PartieOccurrences()
+	local occurrences = {};
+	for _, id in ipairs(GameConfiguration.GetMultiplayerPlayerIDs()) do
+		local pc = PlayerConfigurations[id];
+		local perso = pc and select(3, BGD_PartieAnnonce(pc));
+		if perso ~= nil and perso ~= "" then occurrences[perso] = (occurrences[perso] or 0) + 1; end
+	end
+	return occurrences;
+end
+-- Version, host token and personal token of `pc`'s announcement; nil if it was left by another player.
+local function BGD_PartieAnnonceDe(pc, occurrences)
+	local v, jh, perso = BGD_PartieAnnonce(pc);
+	local ident = perso and string.match(perso, "~(%w*)$");
+	if (ident ~= nil and ident ~= BGD_PartieIdentite(pc))
+		or ((ident == nil or ident == "") and perso ~= nil and (occurrences[perso] or 0) > 1) then
+		return nil;  -- annonce restée d'un autre joueur
+	end
+	return v, jh, perso;
 end
 
 local function BGD_PartieRelais()
@@ -72,9 +146,10 @@ local function BGD_PartieRelais()
 		verdict = version .. "@" .. jeton .. ":" .. actif .. ":";
 		repris = true;
 	end
+	-- A verdict that differs from the local state is left as it is, but a player who joins later is
+	-- still added to its list: the sync level and the drop protection of that player depend on it.
 	if (actif == "1") ~= (Civ6Proxy_PolActifs() == 1) then
 		BGD_PartieJournal("verdict " .. verdict .. " différent de l'état local, verdict laissé tel quel");
-		return;
 	end
 	local verdictDeparts = cfg:GetValue("BGD_VERDICT_DEPARTS");
 	if Civ6Proxy_NiveauDeparts ~= nil and (repris or verdictDeparts ~= nil) then
@@ -86,47 +161,46 @@ local function BGD_PartieRelais()
 			repris = true;
 		elseif (dActif == "1") ~= departs then
 			BGD_PartieJournal("drop verdict " .. tostring(verdictDeparts) .. " differs from the local state, verdict left as it is");
-			return;
+		end
+	end
+	-- Bits des correctifs POL (salon.lua) : la partie tourne avec ceux que chaque machine a posés à son
+	-- chargement, d'après le même verdict ; les nôtres en sont. Notre verdict les suit : repris avec les
+	-- autres, et récrit s'il en diffère (resté dans notre emplacement d'un autre hôte). Sans la native
+	-- (un Mac qui n'en pose aucun), aucun bit.
+	local verdictBits, bitsChange = cfg:GetValue("BGD_VERDICT_POL_BITS"), false;
+	if repris or verdictBits ~= nil then
+		local bits = (actif == "1" and Civ6Proxy_PolBitsActifs ~= nil) and Civ6Proxy_PolBitsActifs() or 0;
+		-- Baissés pour un nouveau venu (en-tête) : nos bits ne suivent qu'au rechargement.
+		if BGD_PARTIE.plafondBits ~= nil then bits = BGD_PartieEtBits(bits, BGD_PARTIE.plafondBits); end
+		local attendu = string.format("%d", bits) .. "@" .. jeton;
+		if verdictBits ~= attendu then
+			cfg:SetValue("BGD_VERDICT_POL_BITS", attendu);
+			bitsChange = true;
 		end
 	end
 	local jetons = {};
 	for j in string.gmatch(liste, "[^,]+") do jetons[j] = true; end
-	local ajoutes, sans = {}, {};
+	-- autreVersion : un humain connecté annonce une autre version de BGE dans cette partie.
+	local ajoutes, sans, autreVersion = {}, {}, false;
+	-- Les bits que chaque humain prêt de cette version annonce pour cette partie (en-tête).
+	local bitsTous, annonces = nil, {};
 	local pings = GameConfiguration.GetValue("BGD_TEAM_PINGS");
-	-- Règle de salon.lua (BGD_AnnonceDe) : l'annonce d'un emplacement ne compte que si elle est de
-	-- son occupant actuel. Un remplaçant sans le proxy qui prend l'emplacement d'un joueur parti
-	-- hérite de son annonce : son identité (le jeton personnel "<jeton>~<identité>") la trahit. Sans
-	-- identité, un jeton personnel présent sur deux emplacements ne compte pour aucun.
-	local function Identite(pc)
-		local nom = pc:GetValue("NETWORK_NAME");
-		local ident = type(nom) == "string" and string.match(nom, "@(%w+)$") or nil;
-		if ident == nil and pc.GetNetworkIdentifer ~= nil then
-			local ok, v = pcall(pc.GetNetworkIdentifer, pc);
-			ident = ok and v ~= nil and tostring(v) or nil;
-		end
-		return string.sub(string.gsub(ident or "", "[^%w]", ""), 1, 32);
-	end
-	local function Annonce(pc)
-		return string.match(tostring((pc:GetValue("BGD_VERSION"))), "^([^@#:]*)@([^@#:]*)#([^@#:,]*)$");
-	end
-	local occurrences = {};
-	for _, id in ipairs(GameConfiguration.GetMultiplayerPlayerIDs()) do
-		local pc = PlayerConfigurations[id];
-		local perso = pc and select(3, Annonce(pc));
-		if perso ~= nil and perso ~= "" then occurrences[perso] = (occurrences[perso] or 0) + 1; end
-	end
+	local occurrences = BGD_PartieOccurrences();
 	for _, id in ipairs(GameConfiguration.GetMultiplayerPlayerIDs()) do
 		local pc = PlayerConfigurations[id];
 		if id ~= localID and pc ~= nil and (pc:IsHuman() or ((pings == true or pings == 1) and pc:GetSlotStatus() == SlotStatus.SS_OBSERVER)) and Network.IsPlayerConnected(id) then
-			local v, jh, perso = Annonce(pc);
-			local ident = perso and string.match(perso, "~(%w*)$");
-			if (ident ~= nil and ident ~= Identite(pc))
-				or ((ident == nil or ident == "") and perso ~= nil and (occurrences[perso] or 0) > 1) then
-				v = nil;  -- annonce restée d'un autre joueur
-			end
+			local v, jh, perso = BGD_PartieAnnonceDe(pc, occurrences);
 			if v ~= nil and jh == jeton and not jetons[perso] then
 				jetons[perso] = true;
 				table.insert(ajoutes, perso);
+			end
+			if v ~= nil and jh == jeton and v ~= version then
+				autreVersion = true;
+			end
+			if v == version and jh == jeton and pc:GetReady() then
+				local siens = BGD_PartieBitsDe(pc, perso);
+				bitsTous = BGD_PartieEtBits(bitsTous or siens, siens);
+				table.insert(annonces, { id = id, bits = siens });
 			end
 			if v == version and jh == jeton then
 				BGD_PARTIE.avertis[id] = nil;
@@ -143,6 +217,39 @@ local function BGD_PartieRelais()
 		cfg:SetValue("BGD_VERDICT", nouveau);
 		Network.BroadcastPlayerInfo();
 		BGD_PartieJournal((repris and "verdict taken over as the new host: " or "verdict relayé : ") .. nouveau);
+	elseif bitsChange then
+		Network.BroadcastPlayerInfo();
+	end
+	if bitsChange then
+		BGD_PartieJournal("POL bits verdict written from our own state: " .. tostring(cfg:GetValue("BGD_VERDICT_POL_BITS")));
+	end
+	-- Un humain de cette partie à qui manquent des bits du verdict (en-tête) : avec les correctifs POL,
+	-- le verdict baisse à ceux qu'il a, et tout le monde recharge.
+	local vBits, vJeton = string.match(tostring((cfg:GetValue("BGD_VERDICT_POL_BITS"))), "^(%d+)@([^@#:]*)$");
+	vBits = (vJeton == jeton) and tonumber(vBits) or nil;
+	local bas = (bitsTous ~= nil and vBits ~= nil) and BGD_PartieEtBits(vBits, bitsTous) or nil;
+	if actif == "1" and bas ~= nil and bas ~= vBits then
+		local noms = {};
+		for _, a in ipairs(annonces) do
+			if BGD_PartieEtBits(vBits, a.bits) ~= vBits then
+				table.insert(noms, "player " .. a.id .. " (" .. string.format("%d", a.bits) .. ")");
+			end
+		end
+		if not autreVersion and Civ6Proxy_BaisserBitsPol ~= nil and Civ6Proxy_ReloadAllReady ~= nil
+			and Civ6Proxy_ReloadAllReady() == 1 then
+			BGD_PARTIE.plafondBits = bas;
+			cfg:SetValue("BGD_VERDICT_POL_BITS", string.format("%d", bas) .. "@" .. jeton);
+			Network.BroadcastPlayerInfo();
+			BGD_PartieJournal("POL bits verdict lowered to " .. string.format("%d", bas) .. "@" .. jeton .. " for "
+				.. table.concat(noms, ", ") .. ", who lack some of " .. string.format("%d", vBits));
+			if Civ6Proxy_BaisserBitsPol() ~= 1 then
+				BGD_PartieJournal("POL bits lowered: the reload of everyone was refused, verdict lowered without it");
+			end
+		elseif BGD_PARTIE.bitsDits ~= bas then
+			BGD_PARTIE.bitsDits = bas;
+			BGD_PartieJournal("POL bits left at " .. string.format("%d", vBits) .. " although " .. table.concat(noms, ", ")
+				.. " lack some: no reload of everyone possible, their game will desync");
+		end
 	end
 	if #sans > 0 then
 		-- En anglais : chaque machine équipée l'affiche dans sa langue (ui_depart_chat.lua).
@@ -152,8 +259,44 @@ local function BGD_PartieRelais()
 	end
 end
 
+-- Sync level (synchro_commune.rs): building missing objects in place and comparing city loyalty are on
+-- if the host announces our level for this game, whatever the other players have. An announcement
+-- counts if it is of the slot's player, and the level if it carries the announcement's personal token.
+-- The host's is of this game if its verdict lists our token. Values left by a saved game pass none of
+-- these. The host itself repairs nothing: -1.
+local function BGD_PartieSynchro()
+	if Civ6Proxy_FixerSynchro == nil or Civ6Proxy_NiveauSynchro == nil then return; end
+	local function AvecHote(hote)
+		if not GameConfiguration.IsNetworkMultiplayer() or GameConfiguration.IsPlayByCloud() or Network.IsGameHost() then
+			return false;
+		end
+		local cm, ch = PlayerConfigurations[Network.GetLocalPlayerID()], PlayerConfigurations[hote];
+		local niveau = Civ6Proxy_NiveauSynchro();
+		if cm == nil or ch == nil or niveau == nil then return false; end
+		niveau = string.format("%d", niveau);
+		local occurrences = BGD_PartieOccurrences();
+		local _, jetonHote, persoHote = BGD_PartieAnnonceDe(ch, occurrences);
+		if jetonHote == nil or jetonHote == "" or persoHote == "" then return false; end
+		local n, p = string.match(tostring((ch:GetValue("BGD_SYNCHRO"))), "^(%d+)#([^@#:,]*)$");
+		if n ~= niveau or p ~= persoHote then return false; end
+		local _, jeton, perso = BGD_PartieAnnonceDe(cm, occurrences);
+		if jeton ~= jetonHote or perso == "" then return false; end
+		local jetonVerdict, liste = string.match(tostring((ch:GetValue("BGD_VERDICT"))), "^[^@#:]*@([^@#:]*):[01]:(.*)$");
+		if jetonVerdict ~= jetonHote then return false; end
+		for j in string.gmatch(liste, "[^,]+") do
+			if j == perso then return true; end
+		end
+		return false;
+	end
+	local hote = Network.GetGameHostPlayerID();
+	local ok, oui = pcall(AvecHote, hote);
+	Civ6Proxy_FixerSynchro(ok and oui and hote or -1);
+	if not ok then BGD_PartieJournal("sync level: error: " .. tostring(oui)); end
+end
+
 if Civ6Proxy_PolActifs ~= nil then
 	local function protege()
+		pcall(BGD_PartieSynchro);
 		local ok, err = pcall(BGD_PartieRelais);
 		if not ok then
 			BGD_PartieJournal("erreur : " .. tostring(err));
@@ -164,6 +307,10 @@ if Civ6Proxy_PolActifs ~= nil then
 	-- A player who joined while the host was loading announced itself before this block existed.
 	Events.LoadScreenClose.Add(protege);
 	Events.MultiplayerHostMigrated.Add(protege);
+	-- This context is loaded once the game is: the host's values are already here.
+	pcall(BGD_PartieSynchro);
+	-- A change of the host that no other event tells.
+	if Events.TurnBegin ~= nil then Events.TurnBegin.Add(function() pcall(BGD_PartieSynchro); end); end
 end
 
 -- Problems BGE prevented on this machine, said to everyone in English (each machine with BGE shows
@@ -655,6 +802,112 @@ if Civ6Proxy_MorceauxReseau ~= nil then
 		end
 	end
 
+	for _, name in ipairs({ "LoadScreenClose", "PlayerInfoChanged", "MultiplayerPlayerConnected",
+		"MultiplayerPrePlayerDisconnected", "MultiplayerPostPlayerDisconnected", "MultiplayerHostMigrated", "TurnBegin" }) do
+		if Events[name] ~= nil then
+			Events[name].Add(Update);
+		end
+	end
+end
+
+-- Compact end-of-turn sync check and compressed repairs (startup_proxy/src/synchro_compacte.rs). A
+-- machine without them would misread both, so they are only used with the players that announce this
+-- machine's version of BGE under their own identity (their Steam ID), and this machine's compact
+-- protocol with their token of the lobby (BGD_SYNCHRO_COMPACTE, salon.lua), in a network game with
+-- POL on. The protocol is announced apart from the version: a build of the same version without
+-- them, or a machine whose hooks are not in, announces none and is not counted.
+-- A player back with the announcement they left with does not count either: their seat keeps it, and
+-- they may be on the stock game now. With BGE they draw a new one when their lobby opens. Each machine
+-- notes the personal token of a player who leaves; the host also keeps it in its configuration
+-- ("BGD_PARTIS": "id=token,id=token"), which goes through loads and reaches players who join later.
+-- Every other player keeps the game's own messages.
+--   Civ6Proxy_SynchroCompacte(ids) -> "id,id" player IDs of those players, or ""
+if Civ6Proxy_SynchroCompacte ~= nil then
+	local last = nil;
+	local partis = {};
+
+	local function Announce(pc)
+		return string.match(tostring((pc:GetValue("BGD_VERSION"))), "^([^@#:]*)@([^@#:]*)#([^@#:,]*)$");
+	end
+
+	-- The personal token `id` left with: noted here, or by the host.
+	local function Departed(id)
+		if partis[id] ~= nil then return partis[id]; end
+		local host = PlayerConfigurations[Network.GetGameHostPlayerID()];
+		local list = host and host:GetValue("BGD_PARTIS");
+		if type(list) ~= "string" then return nil; end
+		for other, perso in string.gmatch(list, "(%d+)=([^,]+)") do
+			if tonumber(other) == id then return perso; end
+		end
+		return nil;
+	end
+
+	local function NoteDeparture(id)
+		if id == nil or PlayerConfigurations[id] == nil or not GameConfiguration.IsNetworkMultiplayer()
+			or GameConfiguration.IsPlayByCloud() then
+			return;
+		end
+		local _, _, perso = Announce(PlayerConfigurations[id]);
+		if perso == nil or perso == "" then return; end
+		partis[id] = perso;
+		if not Network.IsGameHost() then return; end
+		local mine = PlayerConfigurations[Network.GetLocalPlayerID()];
+		local old = mine:GetValue("BGD_PARTIS");
+		local list = { string.format("%d", id) .. "=" .. perso };
+		for other, p in string.gmatch(type(old) == "string" and old or "", "(%d+)=([^,]+)") do
+			if tonumber(other) ~= id then table.insert(list, other .. "=" .. p); end
+		end
+		mine:SetValue("BGD_PARTIS", table.concat(list, ","));
+		Network.BroadcastPlayerInfo();
+	end
+
+	local function Equipped()
+		if not GameConfiguration.IsNetworkMultiplayer() or GameConfiguration.IsPlayByCloud()
+			or Civ6Proxy_PolActifs() ~= 1 then
+			return "";
+		end
+		local me = Network.GetLocalPlayerID();
+		local mine = PlayerConfigurations[me] and Announce(PlayerConfigurations[me]);
+		if mine == nil then return ""; end
+		local protocol = string.match(tostring((PlayerConfigurations[me]:GetValue("BGD_SYNCHRO_COMPACTE"))), "^(%d+)#");
+		if protocol == nil or protocol == "0" then return ""; end
+		local ids = {};
+		for _, id in ipairs(GameConfiguration.GetMultiplayerPlayerIDs()) do
+			if id ~= me and Network.IsPlayerConnected(id) then
+				local pc = PlayerConfigurations[id];
+				local steam = pc and pc.GetNetworkIdentifer ~= nil and tostring(pc:GetNetworkIdentifer() or "") or "";
+				local version, _, perso = nil, nil, nil;
+				if pc ~= nil then version, _, perso = Announce(pc); end
+				local ident = perso and string.match(perso, "~(%d+)$");
+				if version == mine and string.match(steam, "^%d+$") and ident == steam
+					and pc:GetValue("BGD_SYNCHRO_COMPACTE") == protocol .. "#" .. perso
+					and Departed(id) ~= perso then
+					table.insert(ids, tostring(id));
+				end
+			end
+		end
+		return table.concat(ids, ",");
+	end
+
+	local function Update()
+		local ok, ids = pcall(Equipped);
+		if not ok then
+			BGD_PartieJournal("compact sync: error: " .. tostring(ids));
+			ids = "";
+		end
+		if ids ~= last then
+			last = ids;
+			Civ6Proxy_SynchroCompacte(ids);
+		end
+	end
+
+	-- Before Update below, which the same event also calls.
+	if Events.MultiplayerPrePlayerDisconnected ~= nil then
+		Events.MultiplayerPrePlayerDisconnected.Add(function(id)
+			local ok, err = pcall(NoteDeparture, id);
+			if not ok then BGD_PartieJournal("compact sync: error: " .. tostring(err)); end
+		end);
+	end
 	for _, name in ipairs({ "LoadScreenClose", "PlayerInfoChanged", "MultiplayerPlayerConnected",
 		"MultiplayerPrePlayerDisconnected", "MultiplayerPostPlayerDisconnected", "MultiplayerHostMigrated", "TurnBegin" }) do
 		if Events[name] ~= nil then

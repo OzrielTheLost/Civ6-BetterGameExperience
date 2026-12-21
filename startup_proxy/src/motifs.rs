@@ -66,6 +66,20 @@ pub unsafe fn rediriger_appel(site: usize, hook: usize) -> Result<usize, String>
     Ok(ancienne)
 }
 
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetModuleHandleExW(flags: u32, address: *const u16, module: *mut usize) -> i32;
+}
+const FROM_ADDRESS: u32 = 4;
+const UNCHANGED_REFCOUNT: u32 = 2;
+
+/// Le module chargé qui contient `at` (GameCore, pour une fonction de sa fabrique), sans changer son
+/// compte de références.
+pub unsafe fn module_de(at: usize) -> Option<usize> {
+    let mut m = 0usize;
+    (at != 0 && GetModuleHandleExW(FROM_ADDRESS | UNCHANGED_REFCOUNT, at as *const u16, &mut m) != 0 && m != 0).then_some(m)
+}
+
 /// Tests : chaque exe connu qui est là (DX12 puis DX11 des 1.0.12.74, 1.0.12.58 et 1.0.12.54, dans
 /// l'ordre de `crate::test_exe`), projeté à ses RVA comme par le chargeur de Windows :
 /// `f(chemin, dx11, image)`. Rend le nombre d'exes vus.

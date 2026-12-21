@@ -1,6 +1,7 @@
 -- ===========================================================================
 -- BetterGameDLLs : options de partie « No First/Last moves (BGE) » (BGD_DEPART_SIMULTANE, voir
--- depart_tour/README.md) et « Disable Advanced UI indicators (BGE) » (BGD_INDICATEURS_OFF),
+-- depart_tour/README.md), « Disable Advanced UI indicators (BGE) » (BGD_INDICATEURS_OFF), signaux
+-- d'équipe (BGD_TEAM_PINGS) et délégations des coéquipiers acceptées (BGD_DELEGATIONS_EQUIPE),
 -- ajoutées à la fin de SetupParameters.lua (ou de son remplaçant du même nom, celui de MPH) par le
 -- proxy de démarrage (startup_proxy/src/salon.rs). Fonctions natives :
 --   Civ6Proxy_Journal(texte) -> écrit dans RolloverProxy.log
@@ -15,7 +16,8 @@
 -- pas la ligne : elle ne voit pas l'option et ignore la valeur, qui voyage dans la config de partie
 -- comme toute clé de mod. Pour BGD_DEPART_SIMULTANE, la valeur seule n'active rien : il faut aussi
 -- que tous les humains aient BetterGameDLLs à la même version (ui_depart.lua, en partie).
--- BGD_INDICATEURS_OFF s'applique seule : elle ne fait que masquer des affichages de BetterGameDLLs.
+-- BGD_INDICATEURS_OFF et BGD_DELEGATIONS_EQUIPE s'appliquent seules (`sansPol`) : la première ne fait
+-- que masquer des affichages de BetterGameDLLs, la seconde clique Accepter à la place du joueur.
 -- Tout passe par pcall : en cas d'échec, l'option manque et le reste de l'écran est intact.
 -- ===========================================================================
 do
@@ -40,7 +42,8 @@ local BGD_OptionOk, BGD_OptionErr = pcall(function()
 	-- Indicateurs avancés coupés pour tous (BGD_INDICATEURS_OFF : x/y (+z) de la recherche et du
 	-- dogme, production en réserve ; ui_avancement.lua, ui_debordement.lua), décochée par défaut,
 	-- juste en dessous. Signaux d'équipe (BGD_TEAM_PINGS, proxy/src/mods/pings), décochée par
-	-- défaut : l'hôte l'active.
+	-- défaut : l'hôte l'active. Délégations des coéquipiers humains acceptées d'office
+	-- (BGD_DELEGATIONS_EQUIPE, proxy/src/ui_delegations.lua), cochée par défaut.
 	local OPTIONS = {
 		{
 			id = "BGD_DEPART_SIMULTANE", nom = "No First/Last moves (BGE)", ordre = 43, defaut = 1,
@@ -48,11 +51,15 @@ local BGD_OptionOk, BGD_OptionErr = pcall(function()
 		},
 		{
 			id = "BGD_INDICATEURS_OFF", nom = "Disable Advanced UI indicators (BGE)", ordre = 44, defaut = 0,
-			aide = "LOC_BGD_OPTION_INDICATEURS_AIDE",
+			aide = "LOC_BGD_OPTION_INDICATEURS_AIDE", sansPol = true,
 		},
 		{
 			id = "BGD_TEAM_PINGS", nom = "LOC_BGD_PINGS_NAME", ordre = 45, defaut = 0,
 			aide = "LOC_BGD_PINGS_HELP", avantPartie = true,
+		},
+		{
+			id = "BGD_DELEGATIONS_EQUIPE", nom = "LOC_BGD_OPTION_DELEGATIONS_NOM", ordre = 46, defaut = 1,
+			aide = "LOC_BGD_OPTION_DELEGATIONS_AIDE", sansPol = true,
 		},
 	};
 
@@ -313,7 +320,7 @@ local BGD_OptionOk, BGD_OptionErr = pcall(function()
 					return false;
 				end
 			end
-			if o.id ~= "BGD_INDICATEURS_OFF" then
+			if not o.sansPol then
 				local ok, disponible = pcall(SetupParameters.BGD_PolDisponible, o.id == "BGD_TEAM_PINGS");
 				if not ok or not disponible then
 					-- Un choix conservé (préréglage, ou joueur incompatible arrivé ensuite) peut être

@@ -1,5 +1,5 @@
--- Test hors jeu de src/option_partie.lua : les lignes des options « No First/Last moves (BGE) » et
--- « Disable Advanced UI indicators (BGE) » ajoutées à la table Parameters avant chaque lecture des
+-- Test hors jeu de src/option_partie.lua : les lignes des options de partie de BGE (« No First/Last
+-- moves (BGE) », « Disable Advanced UI indicators (BGE) »…) ajoutées à la table Parameters avant chaque lecture des
 -- options de partie.
 --   lua startup_proxy/tests/test_option_partie.lua
 local function ReadFile(path)
@@ -81,13 +81,17 @@ do
 	local env, rows, journal, discovered = NewScreen("fr_FR");
 	local r = env.SetupParameters.Data_DiscoverParameters({});
 	Check("lecture d'origine appelée, résultat rendu", r == "liste" and discovered() == 1);
-	Check("trois lignes ajoutées, dans l'ordre", #rows == 3 and rows[1].ParameterId == "BGD_DEPART_SIMULTANE"
+	Check("quatre lignes ajoutées, dans l'ordre", #rows == 4 and rows[1].ParameterId == "BGD_DEPART_SIMULTANE"
 		and rows[2].ParameterId == "BGD_INDICATEURS_OFF");
 	Check("libellé « No First/Last moves (BGE) », aide en français", rows[1].Name == "No First/Last moves (BGE)"
 		and rows[1].Description:find("^Tous les joueurs commencent et finissent") ~= nil);
 	Check("team pings: localized, disabled by default, network game option", rows[3].ParameterId == "BGD_TEAM_PINGS"
         and rows[3].SortIndex == 45 and rows[3].Name == "Signaux d’équipe (BGE)" and rows[3].DefaultValue == 0
         and rows[3].ChangeableAfterGameStart == 0);
+	Check("délégations des coéquipiers : libellé et aide en français, cochée par défaut, en dernier (46)",
+		rows[4].ParameterId == "BGD_DELEGATIONS_EQUIPE" and rows[4].SortIndex == 46 and rows[4].DefaultValue == 1
+		and rows[4].ChangeableAfterGameStart == 1 and rows[4].Name == "Accepter les délégations des coéquipiers (BGE)"
+		and rows[4].Description:find("^Dans les parties en équipes, une délégation") ~= nil);
     Check("position 43 dans les options", rows[1].SortIndex == 43);
 	Check("réseau seulement, option de partie booléenne, cochée par défaut",
 		rows[1].sql:find("'bool', 1, 'Game', %?1, 'GameOptions', 0, 0, 0, 1, %?4") ~= nil and rows[1].DefaultValue == 1);
@@ -97,10 +101,10 @@ do
 		and rows[2].Description:find("^Masque pour tous les joueurs les indicateurs avancés") ~= nil);
 	Check("indicateurs : réseau seulement, booléenne, décochée par défaut",
 		rows[2].sql:find("'bool', 0, 'Game', %?1, 'GameOptions', 0, 0, 0, 1, %?4") ~= nil and rows[2].DefaultValue == 0);
-	Check("journal", #journal == 3 and journal[1] == "option : BGD_DEPART_SIMULTANE ajoutée à Parameters"
+	Check("journal", #journal == 4 and journal[1] == "option : BGD_DEPART_SIMULTANE ajoutée à Parameters"
 		and journal[2] == "option : BGD_INDICATEURS_OFF ajoutée à Parameters");
 	env.SetupParameters.Data_DiscoverParameters({});
-	Check("pas de doublon à la lecture suivante", #rows == 3 and discovered() == 2);
+	Check("pas de doublon à la lecture suivante", #rows == 4 and discovered() == 2);
 end
 
 do
@@ -113,9 +117,10 @@ end
 do
 	-- Ligne d'une version précédente, décochée par défaut, restée dans la base.
 	local env, rows, journal = NewScreen("fr_FR", false, { { ParameterId = "BGD_DEPART_SIMULTANE", DefaultValue = 0 },
-		{ ParameterId = "BGD_INDICATEURS_OFF", DefaultValue = 1 }, { ParameterId = "BGD_TEAM_PINGS", DefaultValue = 1 } });
+		{ ParameterId = "BGD_INDICATEURS_OFF", DefaultValue = 1 }, { ParameterId = "BGD_TEAM_PINGS", DefaultValue = 1 },
+		{ ParameterId = "BGD_DELEGATIONS_EQUIPE", DefaultValue = 1, ChangeableAfterGameStart = 1 } });
 	env.SetupParameters.Data_DiscoverParameters({});
-	Check("ancienne ligne : cochée par défaut, sans doublon", #rows == 3 and rows[1].DefaultValue == 1);
+	Check("ancienne ligne : cochée par défaut, sans doublon", #rows == 4 and rows[1].DefaultValue == 1);
 	Check("ancienne ligne des indicateurs : décochée par défaut", rows[2].DefaultValue == 0);
 	Check("ancienne ligne des signaux d'équipe (pré-0.10.0, cochée) : décochée par défaut", rows[3].DefaultValue == 0);
 	Check("ancienne ligne : cache vidé, journal", next(env.QueryCache) == nil
@@ -140,10 +145,11 @@ do
 	local actif = { valeur = 0 };
 	local env, _, journal = NewScreen("fr_FR", false, nil, actif);
 	local S = env.SetupParameters;
-	Check("BGE désactivé : les trois options grisées",
+	Check("BGE désactivé : les quatre options grisées",
 		not S:Parameter_GetEnabled({ ParameterId = "BGD_DEPART_SIMULTANE" })
 		and not S:Parameter_GetEnabled({ ParameterId = "BGD_INDICATEURS_OFF" })
-		and not S:Parameter_GetEnabled({ ParameterId = "BGD_TEAM_PINGS" }));
+		and not S:Parameter_GetEnabled({ ParameterId = "BGD_TEAM_PINGS" })
+		and not S:Parameter_GetEnabled({ ParameterId = "BGD_DELEGATIONS_EQUIPE" }));
 	Check("BGE désactivé : les options du jeu restent modifiables", S:Parameter_GetEnabled({ ParameterId = "GameSpeeds" }) == true);
 	Check("BGE désactivé : journalisé une fois", #journal == 1 and journal[1]:find("grisées") ~= nil);
 	actif.valeur = 1;
@@ -206,7 +212,8 @@ do
 	local function Enabled(id, base) return S:Parameter_GetEnabled({ParameterId=id, base=base}); end
 	local ping, depart, ui = "BGD_TEAM_PINGS", "BGD_DEPART_SIMULTANE", "BGD_INDICATEURS_OFF";
 	Check("pending/mixed POL cannot enable pings or simultaneous turns", not Enabled(ping) and not Enabled(depart));
-	Check("advanced UI restriction and stock settings do not require POL", Enabled(ui) and Enabled("GameSpeeds"));
+	Check("advanced UI restriction, teammates' delegations and stock settings do not require POL", Enabled(ui)
+		and Enabled("BGD_DELEGATIONS_EQUIPE") and Enabled("GameSpeeds"));
 	values[ping], values[depart] = true, 1;
 	Check("saved on choices can be disabled in mixed lobbies", Enabled(ping) and Enabled(depart));
 	values[ping], values[depart] = false, false;

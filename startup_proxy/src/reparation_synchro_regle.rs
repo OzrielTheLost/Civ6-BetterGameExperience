@@ -71,7 +71,8 @@ pub enum Action {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Why {
-    /// Aucune variable modifiée, d'un côté ni de l'autre : le delta ne réparerait rien.
+    /// Aucune variable modifiée, d'un côté ni de l'autre, ou des variables que rien ne marque (`loyaute`) :
+    /// le delta ne réparerait pas tout.
     Empty,
     /// Déjà désynchronisée au contrôle précédent du même joueur.
     Consecutive,

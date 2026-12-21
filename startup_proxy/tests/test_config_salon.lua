@@ -299,6 +299,34 @@ do
 	check((lobby.machines[1].log or ""):find("BGD_TEAM_PINGS=nnil;Game%.CITY_STATE_COUNT=") ~= nil, "ordre de la requête gardé");
 end
 
+-- L'option des délégations ne fait que l'interface de chaque machine, et les versions précédentes ne
+-- l'ont pas : elle ne compte pas dans l'empreinte (aucun faux écart avec elles), mais la changer retire
+-- toujours le « Prêt ».
+do
+	local lobby = NewLobby(2);
+	local cles = { { ConfigurationGroup = "Game", ConfigurationId = "BGD_DELEGATIONS_EQUIPE" }, CLES[1], CLES[2] };
+	lobby.machines[0].env.DB.ConfigurationQuery = function() return cles; end
+	lobby.machines[0].game.BGD_DELEGATIONS_EQUIPE = true;
+	lobby.open();
+	lobby.pret(0, true);
+	lobby.tic(6);
+	check(#Rouges(lobby) == 0, "délégations : hôte avec l'option, client d'une version sans elle");
+	check((lobby.machines[1].log or ""):find("same settings as the host") ~= nil, "délégations : même empreinte");
+
+	lobby = NewLobby(2);
+	for _, m in pairs(lobby.machines) do m.env.DB.ConfigurationQuery = function() return cles; end end
+	lobby.machines[0].game.BGD_DELEGATIONS_EQUIPE = true;
+	lobby.open();
+	local diffuser = lobby.machines[0].env.Network.BroadcastGameConfig;
+	diffuser();
+	lobby.pret(1, true);
+	diffuser();
+	check(lobby.estPret(1), "délégations : même valeur, « Prêt » gardé");
+	lobby.machines[0].game.BGD_DELEGATIONS_EQUIPE = false;
+	diffuser();
+	check(not lobby.estPret(1), "délégations : l'hôte la décoche, « Prêt » retiré");
+end
+
 if failures == 0 then
 	print("config salon : tous les tests passent");
 else
