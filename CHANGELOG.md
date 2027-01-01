@@ -4,15 +4,15 @@ Other languages: [Français](changelog/fr.md) · [Deutsch](changelog/de.md) · [
 [Italiano](changelog/it.md) · [日本語](changelog/ja.md) · [한국어](changelog/ko.md) · [Polski](changelog/pl.md) ·
 [Português (Brasil)](changelog/pt-BR.md) · [Русский](changelog/ru.md) · [简体中文](changelog/zh-CN.md)
 
-## BetterGameExperience 0.18.1 (OzrielTheLost fork)
+## BetterGameExperience 0.18.2 (OzrielTheLost fork)
 
-Release of the OzrielTheLost fork: upstream's main branch on 2027-01-01 (3b7fc38), which is 0.18.0
+Release of the OzrielTheLost fork: upstream's main branch on 2027-01-01 (2efb8e8), which is 0.18.0
 plus the fixes merged since, and vonox7's three open pull requests ([#79](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/79), [#80](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/80), [#81](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/81)).
 The installer and the in-game update check of this release follow this fork's releases. Its Windows
 files carry no Authenticode signature, so SmartScreen or an antivirus may warn on the first launch.
 
 Multiplayer games need every human player on this release for the **[all players]** fixes: it
-announces the lobby version 0.18.1-fork, so a lobby that mixes it with the fork's 0.17.1, with
+announces the lobby version 0.18.2-fork, so a lobby that mixes it with the fork's 0.17.1, with
 upstream's 0.18.0, or with any other build, turns them off.
 
 ### New from vonox7's open pull requests
@@ -31,6 +31,12 @@ These three were played by their author between a PC and a Mac or between two Ma
 On a PC, the newest **[all players]** fixes only work with game version 1.0.12.74 (Steam). If one player is
 on the Epic version or an older one, they are off for everyone; the older fixes stay on.
 
+### Fixed in this fork
+- **Macs with Apple silicon keep the [all players] fixes**: since the arithmetic change below ([#77](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/77)), such
+  a Mac failed one of its own checks when a game loaded. It played the first game without one of these
+  fixes, then announced none of them in later lobbies until Civ VI was restarted, which turned them off
+  for everyone. Upstream's main branch has this bug too.
+
 ### Merged upstream since 0.18.0
 - **Coming back to a game** [all players] ([#69](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/69), [#70](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/70), [#73](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/73), [#75](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/75), [#76](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/76)): a player who rejoins remembers
   the same roads, razed cities, barbarian raids and shared sight as the others, so these no longer
@@ -43,9 +49,9 @@ on the Epic version or an older one, they are off for everyone; the older fixes 
   Congress ban on clearing woods, and the same arithmetic on Apple silicon as on a PC.
 - **Sync fixes on Mac** ([#60](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/60)): objects created or removed in place, city loyalty, repairs
   that hold, smaller checks and a Mac host that adapts when someone joins with fewer fixes.
-- **Lobby**: the automatic swap that puts the host in slot 1 (PPL presets) waits until nobody is still
-  joining, and two machines no longer rewrite each other's announcement without end. Not tested in
-  game by its author.
+- **Lobby**: with the PPL presets the host no longer moves to the second slot on its own (change slots by
+  hand), and two machines no longer rewrite each other's announcement without end. PPL Duel and
+  PPL Team now set Better Balanced Map's ridges to Classic.
 - **Freezes and crashes**: no more freeze on every map pin or pause for players with many Steam friends
   ([#61](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/61)), no more crash when a player with a random leader founds their first city ([#62](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/62)).
 - **Better Spectator Mod**: F1, F2 and F4 no longer close their screen right away ([#64](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/64)).
