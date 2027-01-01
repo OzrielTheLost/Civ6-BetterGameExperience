@@ -74,6 +74,12 @@ mod tests {
             return;
         };
         let image = pe::Image::file(&bytes).unwrap();
-        assert_eq!(places(&image), Ok([0x1a_ccf8, 0x4d_0c20, 0x4c_ddb0, 0x4a_16d0, 0xb8_aa68]));
+        let expected = patch::of_build_for_tests(
+            &bytes,
+            [0x1a_ccf8, 0x4d_0c20, 0x4c_ddb0, 0x4a_16d0, 0xb8_aa68],
+            [0x1a_c638, 0x4d_19e0, 0x4c_eb70, 0x4a_16e0, 0xb8_aa68],
+            [0x1a_c958, 0x4c_fbb0, 0x4c_cce0, 0x49_ff40, 0xb8_aa68],
+        );
+        assert_eq!(places(&image), Ok(expected));
     }
 }

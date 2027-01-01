@@ -56,6 +56,6 @@ mod tests {
         };
         let image = pe::Image::file(&bytes).unwrap();
         let at = detours::unique(&image, "can the civilization build the improvement", ASKS).unwrap();
-        assert_eq!((at, image.rel32_target(at + CALL as u32)), (0x89_f467, Some(0x25_a210)));
+        assert_eq!((at, image.rel32_target(at + CALL as u32)), patch::of_build_for_tests(&bytes, (0x89_f467, Some(0x25_a210)), (0x89_f427, Some(0x25_a230)), (0x89_c277, Some(0x25_af90))));
     }
 }

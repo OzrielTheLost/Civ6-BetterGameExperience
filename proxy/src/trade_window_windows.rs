@@ -215,6 +215,12 @@ mod tests {
             return;
         };
         let p = find(&pe::Image::file(&bytes).unwrap()).unwrap();
-        assert_eq!(p, Places { learn: 0x3f_5d90, items: 0x6d_1b30, process: 0x58_b960, free: 0x99_0950, engine: 0xb8_aa80 });
+        let expected = crate::patch::of_build_for_tests(
+            &bytes,
+            Places { learn: 0x3f_5d90, items: 0x6d_1b30, process: 0x58_b960, free: 0x99_0950, engine: 0xb8_aa80 },
+            Places { learn: 0x3f_5db0, items: 0x6d_1af0, process: 0x58_b920, free: 0x99_08f0, engine: 0xb8_aa80 },
+            Places { learn: 0x3f_2c80, items: 0x6d_0d90, process: 0x58_b9f0, free: 0x98_ff20, engine: 0xb8_aa80 },
+        );
+        assert_eq!(p, expected);
     }
 }

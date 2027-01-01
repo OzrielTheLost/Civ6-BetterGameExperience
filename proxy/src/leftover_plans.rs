@@ -63,7 +63,8 @@ mod tests {
         };
         let image = pe::Image::file(&bytes).unwrap();
         let looks = detours::unique(&image, "a group looks for units", LOOKS).unwrap();
-        assert_eq!((looks, image.rel32_target(looks + CALL as u32)), (0x4d_b397, Some(0x4d_b630)));
-        assert_eq!(detours::unique(&image, "units of a group", COUNT), Ok(0x4e_1bf0));
+        let (at, to, count) = patch::of_build_for_tests(&bytes, (0x4d_b397, 0x4d_b630, 0x4e_1bf0), (0x4d_c157, 0x4d_c3f0, 0x4e_29b0), (0x4d_b187, 0x4d_b420, 0x4e_19e0));
+        assert_eq!((looks, image.rel32_target(looks + CALL as u32)), (at, Some(to)));
+        assert_eq!(detours::unique(&image, "units of a group", COUNT), Ok(count));
     }
 }

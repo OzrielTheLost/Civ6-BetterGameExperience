@@ -304,6 +304,18 @@ pub fn test_gamecore() -> String {
     })
 }
 
+/// Tests : celui des trois que demande le build de `file`, 1.0.12.74, 1.0.12.58 ou 1.0.12.54 (Epic).
+#[cfg(test)]
+pub fn of_build_for_tests<T>(file: &[u8], v74: T, v58: T, v54: T) -> T {
+    let nt = u32::from_le_bytes(file[0x3c..0x40].try_into().unwrap()) as usize;
+    match u32::from_le_bytes(file[nt + 8..nt + 12].try_into().unwrap()) {
+        0x6af3_bcb5 => v74,
+        0x654e_cd4e => v58,
+        0x64ef_b90c => v54,
+        other => panic!("unknown GameCore ({other:#x})"),
+    }
+}
+
 /// Offset from the module base of a 2026-11-02 address, in the build that is loaded.
 pub fn rva(addr: u64) -> usize {
     #[cfg(test)]
