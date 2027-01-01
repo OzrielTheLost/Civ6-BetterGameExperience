@@ -387,10 +387,10 @@
 			<Text>Basato su Team Resource Visibility Sharing (号码菌). Una risorsa che un compagno di squadra vede e tu non ancora viene mostrata sulla mappa con un'icona sbiadita. Solo visualizzazione: nella partita non cambia nulla. Sostituisce la mod se è attiva.</Text>
 		</Row>
 		<Row Tag="LOC_BGD_OPT_EQUIPES_PRESETS_NOM" Language="it_IT">
-			<Text>Squadre e slot dell'host automatici per i preset di MPH</Text>
+			<Text>Squadre automatiche per i preset di MPH</Text>
 		</Row>
 		<Row Tag="LOC_BGD_OPT_EQUIPES_PRESETS_AIDE" Language="it_IT">
-			<Text>Quando ospiti una partita e scegli il preset di Multiplayer Helper CWC, CivFR Squadrons, CPL Premier League, PPL Duel o PPL Team, gli slot ricevono la squadra in ordine: 1-2 in 1v1, 1-2-2-1 in 2v2, 1-2-2-1-1-2 in 3v3, 1-2-2-1-2-1-1-2 in 4v4. Le squadre vengono riassegnate solo se cambia il preset o il numero di slot; una squadra cambiata a mano resta. Conta solo l'impostazione dell'host. Con PPL Duel e PPL Team, l'host passa inoltre al 2° slot della lobby, se è aperto o occupato da un'IA.</Text>
+			<Text>Quando ospiti una partita e scegli il preset di Multiplayer Helper CWC, CivFR Squadrons, CPL Premier League, PPL Duel o PPL Team, gli slot ricevono la squadra in ordine: 1-2 in 1v1, 1-2-2-1 in 2v2, 1-2-2-1-1-2 in 3v3, 1-2-2-1-2-1-1-2 in 4v4. Le squadre vengono riassegnate solo se cambia il preset o il numero di slot; una squadra cambiata a mano resta. Conta solo l'impostazione dell'host.</Text>
 		</Row>
 		<Row Tag="LOC_BGD_OPT_UI_JOURNAL_NOM" Language="it_IT">
 			<Text>Registra script e XML caricati</Text>
@@ -913,9 +913,6 @@
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_SYNC_RELOAD_VOLUME" Language="it_IT">
 			<Text>{1} ha ricevuto {2} archivi ({3} KB) di riparazioni a fine turno: l'host ha fatto ricaricare la partita a tutti perché {1} smetta di desincronizzarsi.</Text>
-		</Row>
-		<Row Tag="LOC_BGD_CHAT_SWAP_ARRIVEE" Language="it_IT">
-			<Text>{1} si è connesso mentre l'host cambiava slot e potrebbe vedere dei giocatori negli slot sbagliati. {1}, esci dalla lobby e rientra prima dell'inizio della partita.</Text>
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_SYNC_RELOAD_PAUSE" Language="it_IT">
 			<Text>{1} riceve ancora {2} archivi ({3} KB) di riparazioni dopo il ricaricamento di tutti: nessun ricaricamento automatico prima del turno {4}.</Text>

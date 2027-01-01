@@ -387,10 +387,10 @@
 			<Text>Team Resource Visibility Sharing(号码菌) 기반. 팀원은 볼 수 있지만 아직 내가 볼 수 없는 자원을 지도에 흐린 아이콘으로 표시합니다. 표시 전용: 게임에는 아무것도 바뀌지 않습니다. 해당 모드가 활성화되어 있으면 대체합니다.</Text>
 		</Row>
 		<Row Tag="LOC_BGD_OPT_EQUIPES_PRESETS_NOM" Language="ko_KR">
-			<Text>MPH 프리셋의 팀과 호스트 슬롯 자동 설정</Text>
+			<Text>MPH 프리셋의 팀 자동 설정</Text>
 		</Row>
 		<Row Tag="LOC_BGD_OPT_EQUIPES_PRESETS_AIDE" Language="ko_KR">
-			<Text>게임을 호스트하면서 Multiplayer Helper 프리셋 CWC, CivFR Squadrons, CPL Premier League, PPL Duel 또는 PPL Team을 고르면 슬롯 순서대로 팀이 배정됩니다. 1v1은 1-2, 2v2는 1-2-2-1, 3v3는 1-2-2-1-1-2, 4v4는 1-2-2-1-2-1-1-2입니다. 프리셋이나 슬롯 수가 바뀔 때만 팀을 다시 배정하며, 직접 바꾼 팀은 그대로 둡니다. 호스트의 설정만 적용됩니다. PPL Duel과 PPL Team에서는 로비의 두 번째 슬롯이 비어 있거나 AI가 차지하고 있으면 호스트도 그 슬롯으로 이동합니다.</Text>
+			<Text>게임을 호스트하면서 Multiplayer Helper 프리셋 CWC, CivFR Squadrons, CPL Premier League, PPL Duel 또는 PPL Team을 고르면 슬롯 순서대로 팀이 배정됩니다. 1v1은 1-2, 2v2는 1-2-2-1, 3v3는 1-2-2-1-1-2, 4v4는 1-2-2-1-2-1-1-2입니다. 프리셋이나 슬롯 수가 바뀔 때만 팀을 다시 배정하며, 직접 바꾼 팀은 그대로 둡니다. 호스트의 설정만 적용됩니다.</Text>
 		</Row>
 		<Row Tag="LOC_BGD_OPT_UI_JOURNAL_NOM" Language="ko_KR">
 			<Text>불러온 스크립트와 XML 기록</Text>
@@ -913,9 +913,6 @@
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_SYNC_RELOAD_VOLUME" Language="ko_KR">
 			<Text>{1} 님이 턴 종료 시 아카이브 {2}개({3} KB)의 복구를 받았습니다. {1} 님의 동기화 오류를 멈추기 위해 호스트가 모두의 게임을 다시 불러왔습니다.</Text>
-		</Row>
-		<Row Tag="LOC_BGD_CHAT_SWAP_ARRIVEE" Language="ko_KR">
-			<Text>{1} 님은 호스트가 슬롯을 바꾸는 동안 접속하여 플레이어들이 잘못된 슬롯에 보일 수 있습니다. {1} 님은 게임이 시작되기 전에 로비를 나갔다가 다시 참가해 주세요.</Text>
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_SYNC_RELOAD_PAUSE" Language="ko_KR">
 			<Text>모두 다시 불러온 뒤에도 {1} 님이 아카이브 {2}개({3} KB)의 복구를 계속 받고 있습니다. {4}턴 전에는 자동으로 다시 불러오지 않습니다.</Text>

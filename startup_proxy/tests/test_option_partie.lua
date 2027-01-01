@@ -540,6 +540,7 @@ local function NewPresets(avecMph, avecBbm, avecSailor, langue, bloc)
 		for _, p in ipairs({ "8", "9" }) do
 			table.insert(lignes, { p, "Map", "MAP_SIZE", "MAPSIZE_DUEL" });
 			table.insert(lignes, { p, "Map", "sea_level", p == "8" and "1" or "2" });
+			if avecBbm then table.insert(lignes, { p, "Map", "BBSRidge", "0" }); end
 		end
 		-- Les autres presets n'ont pas tous une ligne MAP_SIZE.
 		for p = 1, 10 do
@@ -591,6 +592,7 @@ local function NewPresets(avecMph, avecBbm, avecSailor, langue, bloc)
 			if sql:find("SELECT Name FROM DomainValues", 1, true) then return nomDuel == "MPH_PRESET_PPL_DUEL_NAME" and { {} } or {}; end
 			if sql:find("^UPDATE DomainValues") then nomDuel = sql:match("SET Name = '([^']+)'"); return {}; end
 			if sql:find("FROM Maps", 1, true) then return avecBbm and { { File = "pangaea_ultima.lua" } } or {}; end
+			if sql:find("ConfigurationId = 'BBSRidge'", 1, true) then return avecBbm and { { ParameterId = "BBS_RIDGES" } } or {}; end
 			if sql:find("SAILORGC_", 1, true) and sql:find("FROM Parameters", 1, true) then
 				return avecSailor and { { ParameterId = "x" } } or {};
 			end
@@ -645,6 +647,7 @@ do
 	Check("presets : PPL Team en Small, PPL Duel reste en Duel", valeur("9", "Map", "MAP_SIZE") == "MAPSIZE_SMALL" and valeur("8", "Map", "MAP_SIZE") == "MAPSIZE_DUEL");
 	Check("presets : niveau de la mer bas pour les deux", valeur("8", "Map", "sea_level") == "1" and valeur("9", "Map", "sea_level") == "1");
 	Check("presets : Pangée Ultime pour les deux", valeur("8", "Map", "MAP_SCRIPT") == "pangaea_ultima.lua" and valeur("9", "Map", "MAP_SCRIPT") == "pangaea_ultima.lua");
+	Check("presets : ridges classiques pour les deux", valeur("8", "Map", "BBSRidge") == "1" and valeur("9", "Map", "BBSRidge") == "1");
 	local sailor = true;
 	for _, p in ipairs({ "8", "9" }) do
 		sailor = sailor and valeur(p, "Game", "SAILORGC_FREQUENCY") == "175" and valeur(p, "Game", "SAILORGC_EXPERIENCE") == "0"
@@ -667,7 +670,7 @@ do
 	local env, valeur, _, lignes = NewPresets(true, false, false);
 	env.SetupParameters.Data_DiscoverParameters({});
 	Check("presets : sans BBM ni Goody Huts, carte et huttes laissées", valeur("9", "Map", "MAP_SCRIPT") == nil
-		and valeur("9", "Game", "SAILORGC_FREQUENCY") == nil and valeur("9", "Map", "MAP_SIZE") == "MAPSIZE_SMALL" and #lignes == 12 + 10);
+		and valeur("9", "Map", "BBSRidge") == nil and valeur("9", "Game", "SAILORGC_FREQUENCY") == nil and valeur("9", "Map", "MAP_SIZE") == "MAPSIZE_SMALL" and #lignes == 12 + 10);
 	env, valeur, _, lignes = NewPresets(false, true, true);
 	env.SetupParameters.Data_DiscoverParameters({});
 	Check("presets : sans MPH, rien", #lignes == 0);

@@ -387,10 +387,10 @@
 			<Text>Nach Team Resource Visibility Sharing (号码菌). Eine Ressource, die ein Teammitglied sieht, Sie aber noch nicht, wird auf der Karte mit einem blassen Symbol angezeigt. Nur Anzeige: Am Spiel ändert sich nichts. Ersetzt den Mod, wenn er aktiv ist.</Text>
 		</Row>
 		<Row Tag="LOC_BGD_OPT_EQUIPES_PRESETS_NOM" Language="de_DE">
-			<Text>Automatische Teams und Host-Platz für MPH-Voreinstellungen</Text>
+			<Text>Automatische Teams für MPH-Voreinstellungen</Text>
 		</Row>
 		<Row Tag="LOC_BGD_OPT_EQUIPES_PRESETS_AIDE" Language="de_DE">
-			<Text>Wenn Sie eine Partie hosten und die Multiplayer-Helper-Voreinstellung CWC, CivFR Squadrons, CPL Premier League, PPL Duel oder PPL Team wählen, erhalten die Plätze ihre Teams der Reihe nach: 1-2 bei 1v1, 1-2-2-1 bei 2v2, 1-2-2-1-1-2 bei 3v3, 1-2-2-1-2-1-1-2 bei 4v4. Die Teams werden nur neu gesetzt, wenn sich die Voreinstellung oder die Anzahl der Plätze ändert; ein von Hand geändertes Team bleibt. Nur die Einstellung des Hosts zählt. Bei PPL Duel und PPL Team wechselt der Host außerdem auf den 2. Platz der Lobby, wenn dieser offen ist oder von einer KI belegt wird.</Text>
+			<Text>Wenn Sie eine Partie hosten und die Multiplayer-Helper-Voreinstellung CWC, CivFR Squadrons, CPL Premier League, PPL Duel oder PPL Team wählen, erhalten die Plätze ihre Teams der Reihe nach: 1-2 bei 1v1, 1-2-2-1 bei 2v2, 1-2-2-1-1-2 bei 3v3, 1-2-2-1-2-1-1-2 bei 4v4. Die Teams werden nur neu gesetzt, wenn sich die Voreinstellung oder die Anzahl der Plätze ändert; ein von Hand geändertes Team bleibt. Nur die Einstellung des Hosts zählt.</Text>
 		</Row>
 		<Row Tag="LOC_BGD_OPT_UI_JOURNAL_NOM" Language="de_DE">
 			<Text>Geladene Skripte und XML protokollieren</Text>
@@ -913,9 +913,6 @@
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_SYNC_RELOAD_VOLUME" Language="de_DE">
 			<Text>{1} hat am Rundenende {2} Archive ({3} KB) an Reparaturen erhalten: Der Host hat das Spiel für alle neu geladen, damit {1} nicht mehr desynchronisiert.</Text>
-		</Row>
-		<Row Tag="LOC_BGD_CHAT_SWAP_ARRIVEE" Language="de_DE">
-			<Text>{1} hat sich verbunden, während der Host den Platz wechselte, und sieht Spieler möglicherweise auf falschen Plätzen. {1}, bitte verlasse die Lobby und tritt ihr vor dem Spielstart erneut bei.</Text>
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_SYNC_RELOAD_PAUSE" Language="de_DE">
 			<Text>{1} erhält nach dem Neuladen für alle weiterhin {2} Archive ({3} KB) an Reparaturen: kein automatisches Neuladen vor Runde {4}.</Text>

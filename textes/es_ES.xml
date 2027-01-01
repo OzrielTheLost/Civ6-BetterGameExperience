@@ -387,10 +387,10 @@
 			<Text>Basado en Team Resource Visibility Sharing (号码菌). Un recurso que un compañero de equipo ve y tú todavía no se muestra en el mapa con un icono atenuado. Solo visualización: nada cambia en la partida. Sustituye al mod si está activo.</Text>
 		</Row>
 		<Row Tag="LOC_BGD_OPT_EQUIPES_PRESETS_NOM" Language="es_ES">
-			<Text>Equipos y ranura del anfitrión automáticos para los preajustes de MPH</Text>
+			<Text>Equipos automáticos para los preajustes de MPH</Text>
 		</Row>
 		<Row Tag="LOC_BGD_OPT_EQUIPES_PRESETS_AIDE" Language="es_ES">
-			<Text>Al alojar una partida y elegir el preajuste de Multiplayer Helper CWC, CivFR Squadrons, CPL Premier League, PPL Duel o PPL Team, las ranuras reciben su equipo en orden: 1-2 en 1v1, 1-2-2-1 en 2v2, 1-2-2-1-1-2 en 3v3, 1-2-2-1-2-1-1-2 en 4v4. Los equipos solo se vuelven a asignar si cambia el preajuste o el número de ranuras; un equipo cambiado a mano se mantiene. Solo cuenta el ajuste del anfitrión. Con PPL Duel y PPL Team, el anfitrión pasa además a la 2.ª ranura de la sala, si está abierta o la ocupa una IA.</Text>
+			<Text>Al alojar una partida y elegir el preajuste de Multiplayer Helper CWC, CivFR Squadrons, CPL Premier League, PPL Duel o PPL Team, las ranuras reciben su equipo en orden: 1-2 en 1v1, 1-2-2-1 en 2v2, 1-2-2-1-1-2 en 3v3, 1-2-2-1-2-1-1-2 en 4v4. Los equipos solo se vuelven a asignar si cambia el preajuste o el número de ranuras; un equipo cambiado a mano se mantiene. Solo cuenta el ajuste del anfitrión.</Text>
 		</Row>
 		<Row Tag="LOC_BGD_OPT_UI_JOURNAL_NOM" Language="es_ES">
 			<Text>Registrar los scripts y XML cargados</Text>
@@ -913,9 +913,6 @@
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_SYNC_RELOAD_VOLUME" Language="es_ES">
 			<Text>{1} recibió {2} archivos ({3} KB) de reparaciones al final del turno: el anfitrión hizo recargar la partida a todos para que {1} deje de desincronizarse.</Text>
-		</Row>
-		<Row Tag="LOC_BGD_CHAT_SWAP_ARRIVEE" Language="es_ES">
-			<Text>{1} se conectó mientras el anfitrión cambiaba de ranura y puede ver a jugadores en ranuras equivocadas. {1}, sal de la sala y vuelve a unirte antes de que empiece la partida.</Text>
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_SYNC_RELOAD_PAUSE" Language="es_ES">
 			<Text>{1} sigue recibiendo {2} archivos ({3} KB) de reparaciones tras la recarga de todos: no habrá recarga automática antes del turno {4}.</Text>

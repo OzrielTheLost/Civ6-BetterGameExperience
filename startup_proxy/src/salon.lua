@@ -102,9 +102,6 @@
 -- Two machines that believe they hold the same slot overwrite each other's announcement without end,
 -- and the others follow: every machine limits its own broadcasts (BGD.DEBIT_*, below). What is not
 -- sent at once goes out in one broadcast when a credit comes back.
--- The host's move to slot 1 (presets_equipes.lua) can be missed by a player connecting at that moment:
--- LuaEvents.BGD_SwapArrivee(id) tells this block, and the host asks that player, in the chat, to join
--- again.
 -- Les messages partent en anglais (BGD_TxtAnglais), lisibles par ceux qui n'ont pas BetterGameDLLs ;
 -- chaque machine équipée les affiche dans sa langue (BGD_TxtChat, enveloppe d'OnChat en fin de bloc).
 -- On ne s'appuie que sur les événements du jeu et sur StartLaunchCountdown, présents dans
@@ -146,8 +143,6 @@ local BGD_AVIS_TICS = 4;
 BGD.DEBIT_CAPACITE = 10;
 BGD.DEBIT_TICS = 4;       -- about 2 s
 BGD.DEBIT_TICS_MAX = 32;
-BGD.ARRIVEE_TICS = 12;    -- ticks before a player still joining is named anyway (BGD.SwapArrivee)
-BGD.arrivees = {};        -- host: { id, tics } of the players who may have missed its swap
 
 function BGD.DebitOuverture()
 	BGD.credits = BGD.DEBIT_CAPACITE;
@@ -684,37 +679,6 @@ local function BGD_Nom(id)
 	return cfg and Locale.Lookup(cfg:GetPlayerName()) or ("#" .. tostring(id));
 end
 
--- Host: players who connected while it was changing slots (LuaEvents.BGD_SwapArrivee, raised by
--- presets_equipes.lua) may have missed the swap. Named to everyone once they are in the lobby, so that
--- they read it too.
-function BGD.SwapArriveeDire(id)
-	BGD_Envoyer("[COLOR_RED]BGE - " .. BGD_TxtAnglais("LOC_BGD_CHAT_SWAP_ARRIVEE", BGD_Nom(id)) .. "[ENDCOLOR]");
-end
-
-function BGD.SwapArrivee(id)
-	if not BGD.ouvert or not Network.IsGameHost() then return; end
-	if Controls == nil or Controls.BGD_SalonMinuteur == nil then
-		BGD.SwapArriveeDire(id);
-		return;
-	end
-	table.insert(BGD.arrivees, { id = id, tics = 0 });
-end
-
-function BGD.ArriveesTic()
-	for i = #BGD.arrivees, 1, -1 do
-		local a = BGD.arrivees[i];
-		local cfg = PlayerConfigurations[a.id];
-		a.tics = a.tics + 1;
-		if not Network.IsGameHost() or not Network.IsPlayerConnected(a.id) then
-			table.remove(BGD.arrivees, i);
-		elseif a.tics >= BGD.ARRIVEE_TICS
-			or (cfg ~= nil and cfg:IsHuman() and cfg:GetSlotStatus() == SlotStatus.SS_TAKEN) then
-			table.remove(BGD.arrivees, i);
-			BGD.SwapArriveeDire(a.id);
-		end
-	end
-end
-
 -- Annonce d'arrivée : cette machine a BetterGameExperience actif, à telle version.
 local function BGD_Session()
 	local ok, id = pcall(function() return Network.GetSessionID(); end);
@@ -937,7 +901,6 @@ local function BGD_Tic()
 			BGD_CheckBilan();
 		end
 	end
-	BGD.ArriveesTic();
 	if BGD.ConfigTic ~= nil then
 		BGD.ConfigTic();
 	end
@@ -1007,9 +970,6 @@ local function BGD_Ouverture(migration)
 	BGD.optionsPol, BGD.optionsPings = nil, nil;
 	BGD.annonce = (migration ~= true);
 	BGD.DebitOuverture();
-	if migration ~= true then
-		BGD.arrivees = {};
-	end
 	if BGD_Concerne() then
 		for _, id in ipairs(GameConfiguration.GetMultiplayerPlayerIDs()) do
 			BGD.instantane[id] = BGD_Valeur(id, BGD_CLE_VERSION);
@@ -1522,7 +1482,6 @@ else
 	Events.LeaveGameComplete.Add(fermeture);
 	-- Without the event's arguments: BGD_Publier's is `force`. No throttle once the lobby is hidden.
 	Events.MultiplayerPlayerConnected.Add(BGD_Protege(function() BGD_Publier(ContextPtr:IsHidden()); end));
-	LuaEvents.BGD_SwapArrivee.Add(BGD_Protege(BGD.SwapArrivee));
 	-- Neither the game's StagingRoom.lua nor MPH's sets a hide handler.
 	if ContextPtr.SetHideHandler ~= nil then
 		ContextPtr:SetHideHandler(BGD_Protege(BGD.EnvoyerRetenue));

@@ -387,10 +387,10 @@
 			<Text>基于 Team Resource Visibility Sharing（号码菌）。队友可见而你尚不可见的资源，会以褪色图标显示在地图上。仅为显示：不改变游戏中的任何内容。如果该模组已启用，则取代它。</Text>
 		</Row>
 		<Row Tag="LOC_BGD_OPT_EQUIPES_PRESETS_NOM" Language="zh_Hans_CN">
-			<Text>MPH 预设自动分队并安排主机槽位</Text>
+			<Text>MPH 预设自动分队</Text>
 		</Row>
 		<Row Tag="LOC_BGD_OPT_EQUIPES_PRESETS_AIDE" Language="zh_Hans_CN">
-			<Text>主持游戏并选择 Multiplayer Helper 预设 CWC、CivFR Squadrons、CPL Premier League、PPL Duel 或 PPL Team 时，各槽位按顺序分配队伍：1v1 为 1-2，2v2 为 1-2-2-1，3v3 为 1-2-2-1-1-2，4v4 为 1-2-2-1-2-1-1-2。只有预设或槽位数量变化时才重新分队；手动修改的队伍会保留。仅主机的设置有效。 使用 PPL Duel 和 PPL Team 时，如果大厅第 2 个槽位空闲或由 AI 占据，主机也会移到该槽位。</Text>
+			<Text>主持游戏并选择 Multiplayer Helper 预设 CWC、CivFR Squadrons、CPL Premier League、PPL Duel 或 PPL Team 时，各槽位按顺序分配队伍：1v1 为 1-2，2v2 为 1-2-2-1，3v3 为 1-2-2-1-1-2，4v4 为 1-2-2-1-2-1-1-2。只有预设或槽位数量变化时才重新分队；手动修改的队伍会保留。仅主机的设置有效。</Text>
 		</Row>
 		<Row Tag="LOC_BGD_OPT_UI_JOURNAL_NOM" Language="zh_Hans_CN">
 			<Text>记录已加载的脚本和 XML</Text>
@@ -913,9 +913,6 @@
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_SYNC_RELOAD_VOLUME" Language="zh_Hans_CN">
 			<Text>{1} 在回合结束时收到了 {2} 个存档（{3} KB）的修复：主机已让所有人重新加载游戏，以免 {1} 继续不同步。</Text>
-		</Row>
-		<Row Tag="LOC_BGD_CHAT_SWAP_ARRIVEE" Language="zh_Hans_CN">
-			<Text>{1} 在主机更换槽位时连接，看到的玩家槽位可能有误。{1}，请在游戏开始前退出大厅并重新加入。</Text>
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_SYNC_RELOAD_PAUSE" Language="zh_Hans_CN">
 			<Text>所有人重新加载后，{1} 仍收到 {2} 个存档（{3} KB）的修复：第 {4} 回合之前不再自动重新加载。</Text>

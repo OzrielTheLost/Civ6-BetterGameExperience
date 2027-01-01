@@ -387,10 +387,10 @@
 			<Text>Na podstawie Team Resource Visibility Sharing (号码菌). Zasób, który widzi członek drużyny, a ty jeszcze nie, jest pokazywany na mapie wyblakłą ikoną. Tylko wyświetlanie: w grze nic się nie zmienia. Zastępuje moda, jeśli jest aktywny.</Text>
 		</Row>
 		<Row Tag="LOC_BGD_OPT_EQUIPES_PRESETS_NOM" Language="pl_PL">
-			<Text>Automatyczne drużyny i miejsce hosta dla presetów MPH</Text>
+			<Text>Automatyczne drużyny dla presetów MPH</Text>
 		</Row>
 		<Row Tag="LOC_BGD_OPT_EQUIPES_PRESETS_AIDE" Language="pl_PL">
-			<Text>Gdy hostujesz grę i wybierzesz preset Multiplayer Helper CWC, CivFR Squadrons, CPL Premier League, PPL Duel lub PPL Team, miejsca dostają drużyny po kolei: 1-2 w 1v1, 1-2-2-1 w 2v2, 1-2-2-1-1-2 w 3v3, 1-2-2-1-2-1-1-2 w 4v4. Drużyny są przydzielane ponownie tylko przy zmianie presetu lub liczby miejsc; drużyna zmieniona ręcznie zostaje. Liczy się tylko ustawienie hosta. Przy PPL Duel i PPL Team host przechodzi też na 2. miejsce w lobby, jeśli jest wolne lub zajęte przez SI.</Text>
+			<Text>Gdy hostujesz grę i wybierzesz preset Multiplayer Helper CWC, CivFR Squadrons, CPL Premier League, PPL Duel lub PPL Team, miejsca dostają drużyny po kolei: 1-2 w 1v1, 1-2-2-1 w 2v2, 1-2-2-1-1-2 w 3v3, 1-2-2-1-2-1-1-2 w 4v4. Drużyny są przydzielane ponownie tylko przy zmianie presetu lub liczby miejsc; drużyna zmieniona ręcznie zostaje. Liczy się tylko ustawienie hosta.</Text>
 		</Row>
 		<Row Tag="LOC_BGD_OPT_UI_JOURNAL_NOM" Language="pl_PL">
 			<Text>Zapisuj wczytane skrypty i XML</Text>
@@ -913,9 +913,6 @@
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_SYNC_RELOAD_VOLUME" Language="pl_PL">
 			<Text>Gra {1} otrzymała na koniec tury {2} archiwów ({3} KB) napraw: host wczytał ponownie grę u wszystkich, aby gra {1} przestała tracić synchronizację.</Text>
-		</Row>
-		<Row Tag="LOC_BGD_CHAT_SWAP_ARRIVEE" Language="pl_PL">
-			<Text>Gracz {1} połączył się, gdy host zmieniał miejsce, i może widzieć graczy na niewłaściwych miejscach. {1}, opuść poczekalnię i dołącz ponownie przed rozpoczęciem gry.</Text>
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_SYNC_RELOAD_PAUSE" Language="pl_PL">
 			<Text>Gra {1} nadal otrzymuje {2} archiwów ({3} KB) napraw po ponownym wczytaniu u wszystkich: brak automatycznego wczytania przed turą {4}.</Text>

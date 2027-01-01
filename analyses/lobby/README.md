@@ -353,8 +353,8 @@ Ici l'ordre est sain : config, puis swap. Le joueur suivant (21:33:46) reçoit `
    **Attribution de l'emplacement** : d'après la config locale de l'hôte à cet instant, emplacements 0 à
    21, un ouvert de préférence, jamais un fermé ; tous fermés : refus `KICK_NO_ROOM`.
 
-   **Côté BGE** : pas de swap automatique pendant une arrivée, joueur concerné prévenu, annonces
-   limitées ([startup_proxy/README.md](../../startup_proxy/README.md#presets-de-multiplayer-helper)).
+   **Côté BGE** : plus de swap automatique de l'hôte, annonces limitées
+   ([startup_proxy/README.md](../../startup_proxy/README.md#presets-de-multiplayer-helper)).
 2. **Message d'avant le swap appliqué après** (L4).
 3. **Emplacement visé attribué au nouveau venu.** La demande reste orpheline (L3).
 4. **Version MPH sous l'ancien identifiant.** MPH envoie sa version (`SendVersion`) dans

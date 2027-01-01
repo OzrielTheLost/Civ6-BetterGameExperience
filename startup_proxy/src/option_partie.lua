@@ -281,6 +281,7 @@ local BGD_OptionOk, BGD_OptionErr = pcall(function()
 	--     CheckPreset écrivait en dur est retiré (presets_mph.rs) ;
 	--   - PPL Duel et Team : niveau de la mer bas ;
 	--   - PPL Duel et Team : carte Pangée Ultime de BBM (pangaea_ultima.lua), si BBM la fournit ;
+	--   - PPL Duel et Team : chaînes de montagnes (ridges) classiques au lieu de standard, si BBM est là ;
 	--   - nom français de PPL Duel : « Duel PPL » au lieu de « PPL dû » (traduction de MPH). Le nom de
 	--     la ligne du menu devient le texte lui-même : Locale.Lookup rend tel quel ce qui n'est pas une clé ;
 	--   - PPL Duel et Team : Goody Huts de Sailor Cat à 175 %, sans expérience, technologie ni soins,
@@ -295,6 +296,8 @@ local BGD_OptionOk, BGD_OptionErr = pcall(function()
 		{ groupe = "Map", id = "sea_level", valeur = "1" },
 		{ groupe = "Map", id = "MAP_SCRIPT", valeur = "'pangaea_ultima.lua'",
 			si = "SELECT File FROM Maps WHERE File = 'pangaea_ultima.lua' LIMIT 1" },
+		-- RidgeDomain de BBM : 0 standard (MPH), 1 classique.
+		{ groupe = "Map", id = "BBSRidge", valeur = "1", si = "SELECT ParameterId FROM Parameters WHERE ConfigurationId = 'BBSRidge' LIMIT 1" },
 		{ groupe = "Game", id = "SAILORGC_FREQUENCY", valeur = "175", si = "SELECT ParameterId FROM Parameters WHERE ConfigurationId = 'SAILORGC_FREQUENCY' LIMIT 1" },
 		{ groupe = "Game", id = "SAILORGC_EXPERIENCE", valeur = "0", si = "SELECT ParameterId FROM Parameters WHERE ConfigurationId = 'SAILORGC_EXPERIENCE' LIMIT 1" },
 		{ groupe = "Game", id = "SAILORGC_TECH", valeur = "0", si = "SELECT ParameterId FROM Parameters WHERE ConfigurationId = 'SAILORGC_TECH' LIMIT 1" },

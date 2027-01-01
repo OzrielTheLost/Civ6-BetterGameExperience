@@ -387,10 +387,10 @@
 			<Text>Team Resource Visibility Sharing（号码菌）に基づく。チームメイトには見えていて自分にはまだ見えない資源を、薄いアイコンでマップに表示します。表示のみで、ゲームには何も影響しません。このMODが有効な場合はそれに代わります。</Text>
 		</Row>
 		<Row Tag="LOC_BGD_OPT_EQUIPES_PRESETS_NOM" Language="ja_JP">
-			<Text>MPHのプリセットでチームとホストのスロットを自動設定</Text>
+			<Text>MPHのプリセットでチームを自動設定</Text>
 		</Row>
 		<Row Tag="LOC_BGD_OPT_EQUIPES_PRESETS_AIDE" Language="ja_JP">
-			<Text>ゲームをホストしてMultiplayer HelperのプリセットCWC、CivFR Squadrons、CPL Premier League、PPL Duel、PPL Teamのいずれかを選ぶと、各スロットに順番にチームが割り当てられます。1v1は1-2、2v2は1-2-2-1、3v3は1-2-2-1-1-2、4v4は1-2-2-1-2-1-1-2です。チームが再設定されるのはプリセットかスロット数が変わったときだけで、手動で変えたチームはそのまま残ります。ホストの設定だけが有効です。 PPL DuelとPPL Teamでは、ロビーの2番目のスロットが空いているかAIの場合、ホストもそこへ移動します。</Text>
+			<Text>ゲームをホストしてMultiplayer HelperのプリセットCWC、CivFR Squadrons、CPL Premier League、PPL Duel、PPL Teamのいずれかを選ぶと、各スロットに順番にチームが割り当てられます。1v1は1-2、2v2は1-2-2-1、3v3は1-2-2-1-1-2、4v4は1-2-2-1-2-1-1-2です。チームが再設定されるのはプリセットかスロット数が変わったときだけで、手動で変えたチームはそのまま残ります。ホストの設定だけが有効です。</Text>
 		</Row>
 		<Row Tag="LOC_BGD_OPT_UI_JOURNAL_NOM" Language="ja_JP">
 			<Text>読み込んだスクリプトと XML を記録</Text>
@@ -913,9 +913,6 @@
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_SYNC_RELOAD_VOLUME" Language="ja_JP">
 			<Text>{1} はターン終了時に {2} 個のアーカイブ（{3} KB）の修復を受け取りました。{1} の非同期を止めるため、ホストが全員のゲームを再読み込みしました。</Text>
-		</Row>
-		<Row Tag="LOC_BGD_CHAT_SWAP_ARRIVEE" Language="ja_JP">
-			<Text>{1} はホストのスロット変更中に接続したため、プレイヤーが誤ったスロットに表示されている可能性があります。{1} はゲーム開始前にロビーを退出して再参加してください。</Text>
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_SYNC_RELOAD_PAUSE" Language="ja_JP">
 			<Text>全員の再読み込み後も {1} は {2} 個のアーカイブ（{3} KB）の修復を受け取っています。ターン {4} まで自動再読み込みは行いません。</Text>

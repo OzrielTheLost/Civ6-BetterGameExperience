@@ -387,10 +387,10 @@
 			<Text>Baseado em Team Resource Visibility Sharing (号码菌). Um recurso que um colega de equipe vê e você ainda não é mostrado no mapa com um ícone esmaecido. Apenas exibição: nada muda na partida. Substitui o mod se ele estiver ativo.</Text>
 		</Row>
 		<Row Tag="LOC_BGD_OPT_EQUIPES_PRESETS_NOM" Language="pt_BR">
-			<Text>Equipes e espaço do anfitrião automáticos nas predefinições do MPH</Text>
+			<Text>Equipes automáticas nas predefinições do MPH</Text>
 		</Row>
 		<Row Tag="LOC_BGD_OPT_EQUIPES_PRESETS_AIDE" Language="pt_BR">
-			<Text>Ao hospedar uma partida e escolher a predefinição do Multiplayer Helper CWC, CivFR Squadrons, CPL Premier League, PPL Duel ou PPL Team, os espaços recebem a equipe em ordem: 1-2 no 1v1, 1-2-2-1 no 2v2, 1-2-2-1-1-2 no 3v3, 1-2-2-1-2-1-1-2 no 4v4. As equipes só são redefinidas quando a predefinição ou o número de espaços muda; uma equipe alterada à mão é mantida. Só vale a configuração do anfitrião. Com PPL Duel e PPL Team, o anfitrião também passa para o 2º espaço do lobby, se estiver aberto ou ocupado por uma IA.</Text>
+			<Text>Ao hospedar uma partida e escolher a predefinição do Multiplayer Helper CWC, CivFR Squadrons, CPL Premier League, PPL Duel ou PPL Team, os espaços recebem a equipe em ordem: 1-2 no 1v1, 1-2-2-1 no 2v2, 1-2-2-1-1-2 no 3v3, 1-2-2-1-2-1-1-2 no 4v4. As equipes só são redefinidas quando a predefinição ou o número de espaços muda; uma equipe alterada à mão é mantida. Só vale a configuração do anfitrião.</Text>
 		</Row>
 		<Row Tag="LOC_BGD_OPT_UI_JOURNAL_NOM" Language="pt_BR">
 			<Text>Registrar os scripts e XML carregados</Text>
@@ -913,9 +913,6 @@
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_SYNC_RELOAD_VOLUME" Language="pt_BR">
 			<Text>{1} recebeu {2} arquivos ({3} KB) de reparos no fim do turno: o anfitrião fez todos recarregarem a partida para que {1} pare de dessincronizar.</Text>
-		</Row>
-		<Row Tag="LOC_BGD_CHAT_SWAP_ARRIVEE" Language="pt_BR">
-			<Text>{1} se conectou enquanto o anfitrião mudava de espaço e pode ver jogadores nos espaços errados. {1}, saia do lobby e entre de novo antes de a partida começar.</Text>
 		</Row>
 		<Row Tag="LOC_BGD_CHAT_SYNC_RELOAD_PAUSE" Language="pt_BR">
 			<Text>{1} continua recebendo {2} arquivos ({3} KB) de reparos após a recarga de todos: nenhuma recarga automática antes do turno {4}.</Text>
