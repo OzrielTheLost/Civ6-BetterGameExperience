@@ -415,6 +415,10 @@ unsafe fn poser_correctifs() {
             tous = false;
         }
     }
+    // Après tous ceux qui vérifient en entier une fonction où il réécrit des instructions (`delaunay`,
+    // `priorites`) : posé avant eux, il les faisait refuser, et ST_POL avec. Avant ST_POL, qui dit que les
+    // refus sont connus.
+    poser_essai(base, bits_du_chargeur(), "arithmetic", version::POL_BIT_ARITHMETIC, arithmetic::install);
     if tous {
         STATUS.fetch_or(ST_POL, Ordering::Relaxed);
     }
@@ -495,7 +499,7 @@ unsafe fn poser_essais(base: usize) {
         log(&format!("fixes with a bit: {poses} of {} installed (clearing_ban=off, or macos_essai=off on an Intel Mac)", version::POL_BITS));
     }
     // Une ligne par correctif, séparées : les branches des portages se fusionnent sans conflit.
-    let essais: [(&str, u32, unsafe fn(usize) -> Result<String, String>); 13] = [
+    let essais: [(&str, u32, unsafe fn(usize) -> Result<String, String>); 12] = [
         ("places libres", version::POL_BIT_PLACES_LIBRES, places_libres::installer),
 
         ("numéros de série", version::POL_BIT_NUMEROS_SERIE, numeros_serie::installer),
@@ -518,22 +522,25 @@ unsafe fn poser_essais(base: usize) {
 
         ("leftover plans", version::POL_BIT_LEFTOVER_PLANS, leftover_plans::install),
         ("raid of the free cities", version::POL_BIT_FREE_CITIES_RAID, free_cities_raid::install),
-
-        // Last: the others compare code of the game with what they know.
-        ("arithmetic", version::POL_BIT_ARITHMETIC, arithmetic::install),
     ];
+    // Sans `arithmetic`, posé plus tard (`poser_correctifs`).
     for (nom, bit, installer) in essais {
-        if poses & bit == 0 {
-            continue;
-        }
-        // Un correctif confirmé (`MAC_SANS_ESSAI`) ne se dit plus à l'essai.
-        let nom = if version::MAC_SANS_ESSAI & bit != 0 { nom.to_string() } else { format!("{nom} (macos_essai)") };
-        match installer(base) {
-            Ok(m) => log(&format!("{nom} : {m}")),
-            Err(e) => {
-                log(&format!("{nom} : {e}, bit {bit} refusé"));
-                REFUSES.fetch_or(bit, Ordering::Relaxed);
-            }
+        poser_essai(base, poses, nom, bit, installer);
+    }
+}
+
+/// Un correctif de `poser_essais`, si `poses` a son bit ; non posé, son bit est refusé.
+unsafe fn poser_essai(base: usize, poses: u32, nom: &str, bit: u32, installer: unsafe fn(usize) -> Result<String, String>) {
+    if poses & bit == 0 {
+        return;
+    }
+    // Un correctif confirmé (`MAC_SANS_ESSAI`) ne se dit plus à l'essai.
+    let nom = if version::MAC_SANS_ESSAI & bit != 0 { nom.to_string() } else { format!("{nom} (macos_essai)") };
+    match installer(base) {
+        Ok(m) => log(&format!("{nom} : {m}")),
+        Err(e) => {
+            log(&format!("{nom} : {e}, bit {bit} refusé"));
+            REFUSES.fetch_or(bit, Ordering::Relaxed);
         }
     }
 }
