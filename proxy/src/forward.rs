@@ -125,6 +125,9 @@ pub(crate) fn real_module() -> usize {
         if bits & crate::version::POL_BIT_ON_IMPROVEMENT != 0 {
             crate::on_improvement::on_gamecore_loaded(h);
         }
+        if bits & crate::version::POL_BIT_LEFTOVER_PLANS != 0 {
+            crate::leftover_plans::on_gamecore_loaded(h);
+        }
         if bits & crate::version::POL_BIT_SHARED_SIGHT != 0 {
             crate::shared_sight::on_gamecore_loaded(h);
         }
