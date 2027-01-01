@@ -14,10 +14,10 @@ use sha2::{Digest, Sha256};
 use crate::lang::{self, t};
 use crate::textes as tx;
 
-const RELEASES: &str = "https://github.com/Goaterino/Civ6-BetterGameExperience/releases";
+const RELEASES: &str = "https://github.com/OzrielTheLost/Civ6-BetterGameExperience/releases";
 /// Liste des releases publiées (les brouillons n'y sont pas sans jeton), pour le canal pré-release :
 /// `releases/latest` ne désigne jamais une pré-release.
-const API_RELEASES: &str = "https://api.github.com/repos/Goaterino/Civ6-BetterGameExperience/releases?per_page=30";
+const API_RELEASES: &str = "https://api.github.com/repos/OzrielTheLost/Civ6-BetterGameExperience/releases?per_page=30";
 #[cfg(not(feature = "cle-de-test"))]
 const PUBLIC_KEY: &str = include_str!("../../release/public_key.txt");
 /// Installeur de test : la clé de test, dont la clé privée est publique dans le dépôt
