@@ -74,6 +74,8 @@ mod rendements_empire;
 mod spectateurs;
 mod spectateurs_calcul;
 mod tours;
+mod trade_window;
+mod trade_window_windows;
 mod ui;
 #[allow(dead_code)] // RELEASE ne sert qu'au proxy de démarrage.
 mod version;
@@ -217,6 +219,9 @@ pub(crate) fn read_config() {
         if let Some(v) = line.trim().strip_prefix("wmd_accel=") {
             // `off`, 1 ou une valeur illisible : pas d'accélération.
             wmd::set_factor(v.trim().parse::<f32>().ok().filter(|f| f.is_finite() && *f >= 1.0).unwrap_or(1.0));
+        }
+        if let Some(v) = line.trim().strip_prefix("trade_window=") {
+            trade_window_windows::set_enabled(v.trim() != "off");
         }
         if let Some(v) = line.trim().strip_prefix("tours_production=") {
             tours::set_enabled(v.trim() != "off");

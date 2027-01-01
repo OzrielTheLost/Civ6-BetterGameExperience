@@ -607,6 +607,7 @@ mod tests {
             "resynchro_volume_ko",
             "resynchro_volume_archives",
             "loyaute_synchro",
+            "trade_window",
         ];
         let read: Vec<&str> = lib.split("strip_prefix(\"").skip(1).map(|s| s.split("=\")").next().unwrap()).collect();
         let tab: Vec<&str> = LUA_BLOCK.split("cle = \"").skip(1).map(|s| s.split('"').next().unwrap()).collect();

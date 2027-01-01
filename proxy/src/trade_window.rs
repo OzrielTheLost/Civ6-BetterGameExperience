@@ -14,7 +14,7 @@
 
 /// Size of an entry, and in it: 7 lists of (address, room, number), each with the size of its items.
 const ENTRY: usize = 0xe0;
-const LISTS: [(usize, usize); 7] = [(0x30, 4), (0x48, 0x20), (0x60, 4), (0x78, 1), (0x90, 1), (0xa8, 4), (0xc0, 4)];
+pub const LISTS: [(usize, usize); 7] = [(0x30, 4), (0x48, 0x20), (0x60, 4), (0x78, 1), (0x90, 1), (0xa8, 4), (0xc0, 4)];
 const ROOM: usize = 8;
 const COUNT: usize = 16;
 
