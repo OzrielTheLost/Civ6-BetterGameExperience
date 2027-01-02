@@ -34,6 +34,9 @@ pub const POL_BIT_LOADED_GAME: u32 = 1 << 6;
 pub const POL_BIT_LUA_NUMBERS: u32 = 1 << 7;
 /// proxy/src/razed_city.rs, razed_city_mac.rs: a loaded game still knows that a city was razed.
 pub const POL_BIT_RAZED_CITY: u32 = 1 << 8;
+/// proxy/src/gouverneur_parti.rs, gouverneur_parti_mac.rs : un gouverneur qui change de ville garde les effets
+/// qui portent sur tous les gouverneurs.
+pub const POL_BIT_GOUVERNEUR_PARTI: u32 = 1 << 15;
 /// proxy/src/free_city_pressure.rs: Windows does as the Mac, which needs nothing for it.
 pub const POL_BIT_FREE_CITY_PRESSURE: u32 = 1 << 9;
 /// proxy/src/shared_sight.rs, shared_sight_mac.rs: a war takes back all the sight that was shared.
@@ -57,6 +60,7 @@ pub const POL_BITS: u32 =
     | POL_BIT_LOADED_GAME
     | POL_BIT_LUA_NUMBERS
     | POL_BIT_RAZED_CITY
+    | POL_BIT_GOUVERNEUR_PARTI
     | POL_BIT_FREE_CITY_PRESSURE
     | POL_BIT_SHARED_SIGHT
     | POL_BIT_ARITHMETIC
@@ -65,9 +69,9 @@ pub const POL_BITS: u32 =
     | POL_BIT_FREE_CITIES_RAID;
 
 /// The bits a PC installs and announces with this version of the game. The functions of the newer
-/// fixes were only looked for in 1.0.12.74: another version keeps the older fixes and does without
-/// these. `BGE_GAMECORE_TEST=<its GameCore> cargo test installed_gamecore` in `proxy` says whether it
-/// has them.
+/// fixes, except the governor one, were only looked for in 1.0.12.74: another version keeps the older
+/// fixes and does without these. `BGE_GAMECORE_TEST=<its GameCore> cargo test installed_gamecore` in
+/// `proxy` says whether it has them.
 #[cfg(not(target_os = "macos"))]
 pub fn pol_bits_for(game: Option<&str>) -> u32 {
     if game == Some("1.0.12.74") { POL_BITS } else { POL_BITS & !(POL_BIT_CLEARING_BAN | POL_BIT_LOADED_GAME | POL_BIT_RAZED_CITY | POL_BIT_FREE_CITY_PRESSURE | POL_BIT_SHARED_SIGHT | POL_BIT_ON_IMPROVEMENT | POL_BIT_LEFTOVER_PLANS | POL_BIT_FREE_CITIES_RAID) }
@@ -79,6 +83,7 @@ pub const POL_BITS: u32 = MAC_PLACES_LIBRES | MAC_NUMEROS_SERIE | MAC_ECOUTEURS_
     | POL_BIT_LOADED_GAME
     | POL_BIT_LUA_NUMBERS
     | POL_BIT_RAZED_CITY
+    | POL_BIT_GOUVERNEUR_PARTI
     | POL_BIT_FREE_CITY_PRESSURE
     | POL_BIT_SHARED_SIGHT
     | POL_BIT_ARITHMETIC

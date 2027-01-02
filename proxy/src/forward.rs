@@ -120,6 +120,9 @@ pub(crate) fn real_module() -> usize {
         if bits & crate::version::POL_BIT_RAZED_CITY != 0 {
             crate::razed_city::on_gamecore_loaded(h);
         }
+        if bits & crate::version::POL_BIT_GOUVERNEUR_PARTI != 0 {
+            crate::gouverneur_parti::on_gamecore_loaded(h);
+        }
         if bits & crate::version::POL_BIT_FREE_CITY_PRESSURE != 0 {
             crate::free_city_pressure::on_gamecore_loaded(h);
         }

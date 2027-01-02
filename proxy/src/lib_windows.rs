@@ -64,6 +64,7 @@ mod progression_unites;
 mod progression_unites_regle;
 mod raid_trigger;
 mod razed_city;
+mod gouverneur_parti;
 mod relecture;
 mod relecture_carte_regle;
 mod relecture_ia_regle;

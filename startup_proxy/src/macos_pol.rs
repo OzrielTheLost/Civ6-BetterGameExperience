@@ -351,7 +351,7 @@ mod tests {
         for t in ["", "x", "-1", "inf", "1e20"] {
             assert_eq!(bits_du_texte(t, 31), 0, "{t}");
         }
-        assert_eq!(POL_BITS & !32767, 0, "bits connus de version.rs");
+        assert_eq!(POL_BITS & !65535, 0, "bits connus de version.rs");
     }
 
     #[test]
