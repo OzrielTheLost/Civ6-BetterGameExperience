@@ -4,6 +4,25 @@ Other languages: [Français](changelog/fr.md) · [Deutsch](changelog/de.md) · [
 [Italiano](changelog/it.md) · [日本語](changelog/ja.md) · [한국어](changelog/ko.md) · [Polski](changelog/pl.md) ·
 [Português (Brasil)](changelog/pt-BR.md) · [Русский](changelog/ru.md) · [简体中文](changelog/zh-CN.md)
 
+## BetterGameExperience 0.18.3 (OzrielTheLost fork)
+
+Release of the OzrielTheLost fork: its 0.18.2 plus one fix for a reload that could follow when a player
+rejoined a game. Its Windows files carry no Authenticode signature, so SmartScreen or an antivirus may
+warn on the first launch.
+
+Multiplayer games need every human player on this release for the **[all players]** fixes: it
+announces the lobby version 0.18.3-fork, so a lobby that mixes it with the fork's 0.18.2, with
+upstream's 0.18.0, or with any other build, turns them off.
+
+### Fixed
+- **Governors who change cities** [all players] ([#83](https://github.com/Goaterino/Civ6-BetterGameExperience/pull/83)): when a governor moved to another city, the
+  game dropped it from the effects that count all your governors, while a player who loaded the game
+  still had it there. After someone rejoined, city loyalty then differed between players every turn,
+  until the host reloaded everyone. A governor now keeps counting after a move. This matters in games
+  with the Mapuche (+4 loyalty near their governors) or the Communications Office policy card: these
+  bonuses could be lost after a move, and now they stay, as their descriptions say. It covers every PC
+  version of the game, Epic included, and Macs.
+
 ## BetterGameExperience 0.18.2 (OzrielTheLost fork)
 
 Release of the OzrielTheLost fork: upstream's main branch on 2027-01-01 (2efb8e8), which is 0.18.0
